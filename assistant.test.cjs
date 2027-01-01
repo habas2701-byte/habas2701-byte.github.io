@@ -354,3 +354,15 @@ test("The orb uses the learned memory for spoken planning and local schedule che
   }
   assert.equal(f.requests.length,0);
 });
+test("Profit audit reconciles every change in cents and refuses to manufacture missing costs",()=>{
+  const s=Core.empty();
+  for(const [date,type,amount,code="EUR"] of [["2026-01-26","sale",10000],["2026-01-26","ads",500],[today,"sale",8500],[today,"ads",3000],[today,"refund",1000],[today,"sale",1500,"USD"]]){
+    s.lab.ledger.push({date,type,amount,code,business:"Example",ref:String(s.lab.ledger.length)});
+  }
+  const audit=ask("profit audit",s);assert.equal(audit.rows.length,2);
+  const [eu,us]=audit.rows;
+  assert.equal(eu.audit.changes.reduce((a,[,n])=>a+n,0),eu.delta);
+  assert.equal(eu.delta,-5000);assert.equal(eu.audit.stress,3650);
+  assert.ok(eu.audit.missing.includes("goods"));assert.equal(us.audit.stress,null);
+  assert.equal(ask("profit audit").rows.length,0);
+});

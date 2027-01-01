@@ -2,6 +2,9 @@
    explicitly marks local. There is no remote or browser-default voice path. */
 function speechLines(text){
   let s=String(text).slice(0,1200).replace(/https?:\/\/\S+/gi,"link")
+    .replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b(?!:\d|\s*[ap]\.?m\b)/gi,(_,h,m)=>
+      (+h%12||12)+(m==="00"?"":+m<10?" oh "+Number(m):" "+Number(m))+(+h>=12?" p.m.":" a.m."))
+    .replace(/\b(COGS|CPA|CPC)\b/g,k=>({COGS:"cost of goods sold",CPA:"cost per acquisition",CPC:"cost per click"})[k])
     .replace(/[’‘]/g,"'").replace(/[”“*#_"<>]/g,"")
     .replace(/(\d),(?=\d{3}\b)/g,"$1").replace(/(\d)\s*%/g,"$1 percent")
     .replace(/(\d)\s*×/g,"$1 times ").replace(/(\d)\s*mins?\b/gi,"$1 minutes")

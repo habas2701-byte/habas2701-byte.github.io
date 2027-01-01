@@ -107,10 +107,17 @@ function speak(text,btn,question=""){
     app='const offlineSpeechPack='+compact(pack)+';\n'
     app+='const offlineButlerPack='+compact(butler)+';\n'
     app+='const shortcutBytes='+compact(base64.b64encode(helper.encode()).decode())+';\n'
+    app+='const actionBytes='+compact(base64.b64encode(action_script()).decode())+';\n'
+    app+=(R/'iphone-actions.js').read_text()+'\n'
     app+='\n'.join((R/path).read_text() for path in ('orb-tasks.js','orb-voice.js','spoken-request.js','speech-engine.js','speech-input.js','speech-output.js','wake.js','orb-assistant.js','orb-sources.js','orb-web.js','orb-study.js','study-graph.js','study-cycle.js','study-device.js','operation-lab.js','method-lab.js','method-answers.js','method-device.js','public-study.js','orb-ui.js'))
     app+='\nconst replyVoice=makeReplyVoice(window,offlineButlerPack,audioDevice,toast);\n'
     replace('initData();initDomain();Orb.init();setupSync();',app+'\ninitData();initDomain();Orbit.init();Orb.init();setupSync();')
     return script
+def action_script():
+    script=(R/'iphone-actions.js').read_text()+'\n'+(R/'scriptable-actions.js').read_text()
+    assert not re.search(r'\b(fetch|Request|WebView|require|importModule|FileManager|localStorage|eval|Function|Safari|XMLHttpRequest)\b|https?://',script)
+    return script.encode()
+
 def package(project,version,expected):
     assert re.fullmatch(r'\d+\.\d+(?:\.\d+)?',version)
     src=project/"Jarvis-Genesis.html"
@@ -163,6 +170,7 @@ function changedOnDisk(){return raw!==localStorage.getItem(key);}
     files['/BUTLER-NOTICES.txt']=(R/'BUTLER-NOTICES.txt').read_bytes()
     helper=shortcut_script(script)
     files['/Auron.js']=helper.encode()
+    files['/Auron-Actions.js']=action_script()
     lab=((R/'operation-lab.js').read_text()+'\n'+(R/'method-lab.js').read_text()+'\nself.onmessage=({data})=>self.postMessage(MethodLab.round(data.previous,data.seed));\n').encode()
     lab_path='/core/methods-'+sha(lab)[:20]+'.js'
     files[lab_path]=lab
@@ -202,7 +210,8 @@ function changedOnDisk(){return raw!==localStorage.getItem(key);}
     out=R/'dist'
     for name,data in files.items():
         dest=out/name[1:];dest.parent.mkdir(exist_ok=True,parents=True);dest.write_bytes(data)
-        if name.endswith('.js'):subprocess.run(['node','--check',str(dest)],check=True)
+        if name=='/Auron-Actions.js':subprocess.run(['node','--input-type=module','--check'],input=data,check=True)
+        elif name.endswith('.js'):subprocess.run(['node','--check',str(dest)],check=True)
     for old in (out/'core').glob('*.js'):
         if '/core/'+old.name not in files:old.unlink()
     for old in out.glob('human-*.bin'):

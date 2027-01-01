@@ -60,6 +60,7 @@ const Orbit=(()=>{
   }
   function reset(idle=false){
     if(!more)return;
+    if(idle&&location.hash==="#iphone-actions")window.history.replaceState(null,"",location.pathname);
     needsTarget=false;watchStep=null;lastWeb=null;
     clearTimeout(followTimer);remaining=0;
     if(idle){
@@ -317,8 +318,20 @@ const Orbit=(()=>{
   }
   let needsTarget=false,watchStep=null;
   function assisted(q,spoken=false){
+    if(/^(?:iphone actions|auron actions|set up iphone actions)$/.test(PhoneActions.norm(q))){
+      input.value="";wakeGuide("actions");return true;
+    }
+    const phone=PhoneActions.parse(q);
+    if(phone&&phone.kind!=="remind"){
+      talkReply(q,{subject:"iPhone",answer:phone.kind==="bridge"?"This needs the optional action in Shortcuts. Check setup before running.":"Run this on your iPhone with Auron Actions. Changes need your confirmation.",phoneRequest:q,pause:true},spoken);
+      return true;
+    }
     if(webFollow(q,spoken))return true;
-    const r=OrbAssistant.interpret(q,state,{today:date(),sale:lastSale,last:lastAnswer,previousQuestion:recent.at(-1)?.question,needsTarget,watchStep});
+    let r=OrbAssistant.interpret(q,state,{today:date(),sale:lastSale,last:lastAnswer,previousQuestion:recent.at(-1)?.question,needsTarget,watchStep});
+    if(phone?.kind==="remind"){
+      if(!r)r={subject:"iPhone",answer:"Review this reminder on your iPhone.",pause:true};
+      r.phoneRequest=q;
+    }
     needsTarget=!!r?.needsTarget;
     watchStep=r?.rows?1:r?.watchStep??null;
     if(!r)return false;
@@ -627,6 +640,14 @@ const Orbit=(()=>{
     if(next?.priority>=2)toast("Business watch found an item to review. Ask for Business watch.");
   }
   function extras(r,bar){
+    if(r.phoneRequest){
+      add(body,"p",r.phoneRequest,"flow-reply");
+      const a=add(bar,"a","Run Auron Actions","flow-approve");
+      a.href="shortcuts://run-shortcut?name=Auron%20Actions&input=text&text="+encodeURIComponent(r.phoneRequest);
+      a.onclick=stopForAction;
+      button(bar,"Set up",()=>wakeGuide("actions"),"flow-link");
+      add(body,"small","Only the request above goes to your installed Shortcut when you tap Run. The answer stays on your iPhone.");
+    }
     if(r.method){
       const detail=add(body,"details","","flow-evidence");
       add(detail,"summary","How I solved it");
@@ -650,6 +671,7 @@ const Orbit=(()=>{
       button(list,"Web memory",webSettings,"flow-link");
     }
     if(r.guide){
+      button(bar,"iPhone actions",()=>wakeGuide("actions"),"flow-link");
       add(body,"small","Apple Shortcuts must already contain the shortcut. You approve each run. Say “share this” after an answer to choose an app.");
       for(const sample of ["Who is Cristiano Ronaldo?","Run shortcut School timetable","Directions to Amsterdam Centraal","Remind me tomorrow at 9 am to review sales","Remember that my profit target is €500","Sell 40 at €25 cost €10 fixed €100","How many sales to hit my target?","Business watch","Research solar panels","Teach launch day means Friday"]){
         button(body,sample,()=>{
@@ -699,6 +721,7 @@ const Orbit=(()=>{
     for(const n of r.moreNotes||[])add(body,"p",n.date+" · "+n.text,"flow-reply");
     for(const s of r.sources||[])sourceCard(body,s.claim,s.body,s.source);
     if(r.rows){
+      if(!r.audited)button(bar,"Profit audit",()=>submit("profit audit"),"flow-link");
       const monitor=button(bar,watch?"Stop watching":"Watch while open",()=>{
         stopForAction();watch=!watch;lastCheck="";
         monitor.textContent=watch?"Stop watching":"Watch while open";
@@ -708,6 +731,11 @@ const Orbit=(()=>{
       add(body,"small","Compared with the preceding 7 days, using your recorded entries. Watching checks for changes while Auron is visible and stops on reload.");
       for(const [i,row] of r.rows.entries()){
         if(i)add(body,"p",row.name+" · "+row.code+". "+row.summary+" "+row.task,"flow-reply");
+        if(row.audit){
+          const d=add(body,"details","","flow-evidence");
+          add(d,"summary",row.name+" · "+row.code+" breakdown");
+          for(const line of row.audit.lines)add(d,"p",line);
+        }
         const draft=button(body,"Plan review · "+row.name+" "+row.code,()=>{
           stopForAction();
           const now=new Date(Date.now()+60*60*1000);
@@ -814,6 +842,10 @@ const Orbit=(()=>{
     button(body,"Voice settings",voiceOptions,"flow-link");buttons();
   }
   function handleWake(){
+    if(location.hash==="#iphone-actions"){
+      if(document.body.classList.contains("idle"))expand(false);
+      wakeGuide("actions");return;
+    }
     const request=wake.consume();
     wakeRoute(request,{
       visible:()=>!document.hidden,
@@ -874,7 +906,43 @@ const Orbit=(()=>{
       link(body.lastElementChild,"Apple’s guide","https://support.apple.com/guide/iphone/use-vocal-shortcuts-iph7f242ea2c/ios");
       actions(["Test it",name==="Ask Auron"?"test":"test-orb"],["Back",name==="Ask Auron"?"shortcut":"url"]);
     }
-    if(step==="script"){
+    if(step==="actions"){
+      title("iPhone actions");
+      p("Check your timetable and reminders with the orb closed. Install ");
+      link(body.lastElementChild,"Scriptable","https://apps.apple.com/app/id1405459188");
+      body.lastElementChild.append(" for free.");
+      actions(["Copy companion",()=>copyHere(readShortcut(actionBytes),"Copied. Paste into Scriptable.")]);
+      steps("In Scriptable, tap + and paste. Name it Auron Actions. Run it once while unlocked.",
+        "Pick your calendars and list. Start read-only with times and counts. Your timetable must already appear in Calendar.",
+        "Run it again and choose Try a command. Ask “next class”.");
+      hint("Keep your original Auron script. To update this companion, replace its code here using Copy companion.");
+      actions(["Next","actionShortcut"],["Back","choose"]);
+    }else if(step==="actionShortcut"){
+      title("Create Auron Actions");
+      p("In Apple Shortcuts, create a shortcut named Auron Actions. Add these steps in order.");
+      steps("If Shortcut Input has any value → Text containing Shortcut Input. Otherwise → Dictate Text. End If. Continue if there’s no input.",
+        "Scriptable → Run Script → Auron Actions. Set Parameter to If Result. Leave Run in App off if shown.",
+        "Speak Text → the result of Run Script. Choose a downloaded voice. Test with “morning briefing”.");
+      hint("Apple Dictation may go online. For a fixed offline command, replace the If block with Text and pass it as Parameter.");
+      actions(["Voice & routine","actionRoutine"],["Back","actions"]);
+    }else if(step==="actionRoutine"){
+      title("With the orb closed");
+      steps("In Settings → Accessibility → Vocal Shortcuts, assign “Hey Auron” to Auron Actions. Wait for dictation, then ask “What’s my first class tomorrow?”",
+        "For a daily briefing, use Shortcuts → Automation → Time of Day → Run Immediately. Add Text containing morning briefing, Run Shortcut → Auron Actions with that text as input.",
+        "Try it unlocked, then locked. iOS can require an unlock. Anyone nearby may hear the reply.");
+      hint("Try “mijn rooster morgen” or “find 30 minutes”. Changes require Save. If the prompt can’t appear, open the script within two minutes to check for a proposal.");
+      actions(["More apps","actionApps"],["Done",start],["Back","actionShortcut"]);
+    }else if(step==="actionApps"){
+      title("More apps");
+      p("Add one optional branch per action in Auron Actions, between Run Script and Speak Text.");
+      steps("If Run Script result is exactly the prompt below, add Show Alert with that prompt and Cancel enabled.",
+        "After the alert, add the indicated action, then Stop This Shortcut. End If. Keep the final Speak Text outside the If.");
+      p("“Start a 25-minute timer?” → Start Timer for 25 minutes. Say “focus timer”.");
+      p("“Pause playback?” → Play/Pause set to Pause. “Resume playback?” → Play/Pause set to Play. Say “pause music” or “resume music”.");
+      p("“Check local weather?” → Get Current Weather for a chosen city, then Speak Text with Weather Conditions. Say “local weather”.");
+      hint("Without these branches you’ll only hear a question. Weather needs the internet. iOS controls availability and lock-screen access.");
+      actions(["Done",start],["Back","actionRoutine"]);
+    }else if(step==="script"){
       title("Save the local script");
       p("Install the free ");link(body.lastElementChild,"Scriptable app","https://apps.apple.com/app/id1405459188");
       body.lastElementChild.append(" on your iPhone. Copy Auron’s code below.");
@@ -929,7 +997,7 @@ const Orbit=(()=>{
     }else{
       title("Hey Auron");
       p("Let your iPhone listen for the wake phrase. Choose what happens next.");
-      actions(["Quick answers","script"],["Full orb","orb"]);
+      actions(["iPhone actions","actions"],["Quick answers","script"],["Full orb","orb"]);
       p("Quick answers use Apple Shortcuts and free Scriptable while Auron is closed. Ask about math, study plans or profit estimates. Private records stay in the orb.");
       hint("Full orb opens Safari and listens locally. iOS can require an unlock for either option. Apple Dictation may use the internet for quick answers.");
       if(preferences().mode==="english"){

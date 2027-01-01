@@ -51,7 +51,7 @@ const OrbAssistant=(()=>{
       next.units+" sales at "+amt(next.price)+", "+amt(next.cost)+" per unit and "+amt(next.fixed)+" fixed costs. "+
       (next.even===null?"No positive contribution.":next.even?"Break-even at "+next.even+" units.":"Positive contribution from the first sale."),{scenario:next});
   }
-  function review(rows,today){
+  function review(rows,today,audited=false){
     const day=n=>new Date(Date.parse(today)-n*86400000).toISOString().slice(0,10);
     const start=day(6),prior=day(13);
     const groups=new Map();
@@ -76,15 +76,34 @@ const OrbAssistant=(()=>{
         task=delta<0&&n>0?"Check "+Lab.categories[type].toLowerCase()+" first. "+amt(n)+(type==="sale"?" less revenue.":" more than the prior week."):"Review "+amt(largest[1])+" of "+Lab.categories[largest[0]].toLowerCase()+" first.";
       }else if(a.totals.refund){priority=1;task="Check the reasons for "+amt(a.totals.refund)+" in refunds.";}
       const summary=now.length?amt(a.profit)+" recorded profit before tax. "+(delta==null?"No prior-week entries.":delta===0?"Flat versus the prior week.":amt(Math.abs(delta))+(delta<0?" down.":" up.")):"No entries this week.";
-      results.push({name,code,priority,task,summary,delta,net:now.length?a.profit:null});
+      const row={name,code,priority,task,summary,delta,net:now.length?a.profit:null};
+      if(audited&&now.length){
+        const lines=[start+" through "+today+" compared with "+prior+" through "+day(7)+"."];
+        const changes=delta==null?[]:Object.keys(a.totals).map(k=>[k,(k==="sale"?1:-1)*(a.totals[k]-b.totals[k])])
+          .filter(([,v])=>v).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
+        if(delta!=null){
+          if(changes.reduce((n,[,v])=>n+v,0)!==delta)throw Error("Check ledger totals.");
+          for(const [k,v] of changes)lines.push(Lab.categories[k]+(v>0?" added ":" reduced profit by ")+amt(Math.abs(v))+".");
+        }
+        const missing=Object.keys(a.totals).filter(k=>!now.some(x=>x.type===k));
+        if(missing.length)lines.push("No entries for "+missing.map(k=>Lab.categories[k].toLowerCase()).join(", ")+". Verify these before acting.");
+        const stress=a.totals.sale&&a.costs?a.profit-Math.round(a.totals.sale/10):null;
+        if(stress!=null){
+          const cap=a.profit+a.totals.ads;
+          lines.push(cap<0?"Even zero ad spend leaves a recorded loss.":"Break-even total ad cost with everything else fixed is "+amt(cap)+".");
+          row.summary+=" With sales 10% lower and refunds and costs unchanged, recorded profit would be "+amt(stress)+".";
+        }else row.summary+=" Add sales and costs before stress testing.";
+        row.audit={changes,lines,stress,missing};
+      }
+      results.push(row);
     }
     return results.sort((a,b)=>b.priority-a.priority||a.name.localeCompare(b.name));
   }
-  function briefing(state,today){
-    const rows=review(state.lab.ledger,today),first=rows[0];
+  function briefing(state,today,audited=false){
+    const rows=review(state.lab.ledger,today,audited),first=rows[0];
     return hint("Business watch",first?first.name+" · "+first.code+". "+first.summary+" "+first.task:
       "I need sales or costs from the last 14 days. Record them in Profit Engine to begin.",
-      {heading:"Last 7 days",rows});
+      {heading:audited?"Profit audit · 7 days":"Last 7 days",rows,audited});
   }
   function noteProposal(text,state,today){
     if(!text||text.length>800||/\b(?:password|passcode|secret key|api key|recovery phrase|pin code)\b/i.test(text))
@@ -192,6 +211,7 @@ const OrbAssistant=(()=>{
       return hint("iPhone","Check what this shortcut does before running it. It may make changes in other apps.",{shortcut:find[1],pause:true});
     if(/^(?:share|export) (?:this|that|my last answer|your last answer|the last reply)(?: to (?:notes|an app))?$/i.test(q))
       return hint("Share",last?"Choose an app to receive this reply.":"Ask a question first, then say “share this”.",{share:last||"",pause:true});
+    if(/^(?:(?:show|run) (?:a |my )?)?(?:profit audit|audit my profits|stress test my profit)$/i.test(q))return briefing(state,today,true);
     if(/^(?:(?:show|start|run|check) (?:the |my )?)?(?:business watch|weekly business review|business autopilot|weekly profit report)$/i.test(q))return briefing(state,today);
     if(/^(?:iphone apps|connect apps|my apps|what can i ask|new abilities|assistant help)$/i.test(q))return hint("Auron","Try a question below, or ask me to run a shortcut you’ve created on this iPhone.",{guide:true,pause:true});
     if(SpokenRequest.risky(SpokenRequest.clean(q)))return null;
