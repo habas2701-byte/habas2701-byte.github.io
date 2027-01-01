@@ -44,9 +44,11 @@ const Orbit=(()=>{
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
   const strategies=Strategy325.device(()=>persistent?localStorage:null);
   const cognition=Cognition327.device(()=>persistent?localStorage:null);
-  const transfer322=transferDevice322(()=>persistent?localStorage:null,Date.now,measure322,
-    Cognition327.transfer(Strategy325.extend(Cognition317.symbolic,strategies),cognition));
+  const search328=Unified328.activate(strategies,cognition);
+  const transfer322=transferDevice322(()=>persistent?localStorage:null,Date.now,measure322,search328);
   const tutor323=exampleTutor323(()=>persistent?localStorage:null,wording.clean);
+  const reasoning=Unified328.create({dialogue,tutor:tutor323,transfer:transfer322,procedures:learner318,
+    search:search328,methods:()=>methods,study:()=>study});
   function examplesPanel(draft=""){
     tutor323.reset();stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Examples");
     examplesBranch323(body,tutor323,persistent&&!study.status().paused,examplesPanel,talkReply,draft);
@@ -109,6 +111,7 @@ const Orbit=(()=>{
   }
   function reset(idle=false){
     if(!more)return;
+    reasoning.reset();
     directTurn=false;resumeDirect=false;
     if(idle&&location.hash==="#iphone-actions")window.history.replaceState(null,"",location.pathname);
     needsTarget=false;watchStep=null;lastWeb=null;
@@ -254,6 +257,14 @@ const Orbit=(()=>{
   // The full conversation stays mounted for context, sources and review.
   // Carry on talking at the orb without surfacing every secondary control.
   function converseAtOrb(q){
+    // Give direct arithmetic and linked quantity questions the same
+    // read-only interpretation as speech. Keep legacy action routes typed.
+    if(!continuing&&/\d/.test(q)&&!wording.risky(wording.clean(q))){
+      const reply=reasoning.reason(wording.clean(q),state,conversation,date());
+      if(reply?.answer&&!reply.unknown&&(reply.label==="Local calculation"||reply.label==="Your sources")){
+        conversation=reply;talkReply(q,{subject:reply.label,answer:reply.answer,heading:reply.heading},false);return;
+      }
+    }
     ask(q,continuing);
     if(workspace.hidden||!workspace.classList.contains("chat"))return;
     const reply=chatContext;
@@ -387,21 +398,21 @@ const Orbit=(()=>{
   function assisted(q,spoken=false){
     const request=q.trim().replace(/^(?:hey )?(?:auron|aaron)[, ]+/i,"");
     const shortcut=request.toLowerCase().replace(/[.!?]+$/,"");
+    const prediction=reasoning.prediction(request,()=>{
+      const raw=persistent?localStorage.getItem("auron.skill.tables.v1"):"[]";
+      if(raw?.length>720000)throw Error();
+      return JSON.parse(raw||"[]");
+    });
+    if(prediction){
+      lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
+      needsTarget=false;watchStep=null;
+      talkReply(q,{subject:"Saved history",...prediction},spoken);return true;
+    }
     if(/^(?:autonomous cognition|what (?:did you learn|have you learned)(?: on your own)?|show (?:your )?practice|zelf leren)$/.test(shortcut)){
       cognitionPanel();return true;
     }
-    if(/^(?:independent learning|learn (?:on your own|from (?:my )?history)|zelfstandig leren)$/.test(shortcut)){
+    if(/^(?:unified reasoning|independent learning|learn (?:on your own|from (?:my )?history)|zelfstandig leren)$/.test(shortcut)){
       skillPanel(false,"",true);return true;
-    }
-    const prediction=request.match(/^predict (.{1,36}?) (?:for|with) (.{1,420})$/i);
-    if(prediction||/^predict .+ (?:for|with) /i.test(request)){
-      let reply;
-      try{
-        const raw=persistent?localStorage.getItem("auron.skill.tables.v1"):"[]";
-        if(!prediction||raw?.length>720000)throw Error();
-        reply=Independent326.recall(JSON.parse(raw||"[]"),prediction[1],prediction[2].replace(/[?!]$/,""));
-      }catch{reply={answer:"I couldn’t check this history. Open Independent learning."};}
-      talkReply(q,{subject:"Saved history",privateTurn:true,...reply},spoken);return true;
     }
     const clock=shortcut.match(/^(?:when do (?:the )?clocks change|next clock change)(?: in ([a-z_/-]{1,60}))?$/);
     if(clock){
@@ -420,14 +431,14 @@ const Orbit=(()=>{
       teach();return true;
     }
     if(/^(review this offer|stress test (?:it|this offer)|check this offer|review this estimate)$/.test(shortcut)){
-      const r=lastSale?Ultimate324.review(lastSale,tutor323):
+      const r=lastSale?reasoning.review(lastSale):
         {subject:"Offer review",answer:"Give me an estimate first. Try “Sell 40 at €25, cost €10, fixed €100”.",privateTurn:true};
       talkReply(q,r,spoken);return true;
     }
     if(lastSale){
       const revised=Ultimate324.revise(lastSale,shortcut);
       if(revised){
-        const answer=Ultimate324.review(revised,tutor323);
+        const answer=reasoning.review(revised);
         lastSale=revised;
         talkReply(q,answer,spoken);return true;
       }
@@ -440,28 +451,13 @@ const Orbit=(()=>{
     if(/^(?:examples|worked examples|learn by example|teach by example|example lab)[.!?]*$/i.test(request)){
       examplesPanel();return true;
     }
-    const support=/^use lesson\b/i.test(request)?null:dialogue.turn(request);
-    if(support){
-      tutor323.reset();
+    const learn=shortcut;
+    const localReply=reasoning.local(request,spoken?wording.clean(learn):learn);
+    if(localReply){
       lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
       needsTarget=false;watchStep=null;
-      if(support.cleared)recent.length=0;
-      talkReply(q,support,spoken);return true;
-    }
-    const learn=request.toLowerCase().replace(/[.!?]+$/,"");
-    let savedCalculation;
-    try{savedCalculation=transfer322.question(spoken?wording.clean(learn):learn);}
-    catch{savedCalculation={answer:"I couldn’t verify the stored calculation. Check Transfer lab.",privateTurn:true};}
-    if(savedCalculation){
-      tutor323.reset();lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
-      needsTarget=false;watchStep=null;
-      talkReply(q,{subject:"Transfer lab",...savedCalculation},spoken);return true;
-    }
-    const example=tutor323.turn(request);
-    if(example){
-      lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
-      needsTarget=false;watchStep=null;
-      talkReply(q,example,spoken);return true;
+      if(localReply.cleared)recent.length=0;
+      talkReply(q,localReply,spoken);return true;
     }
     if(/^(?:transfer lab|transfer skills|learn from a table|transfer demo|try a quote)$/.test(learn)){
       transferPanel(/demo|quote/.test(learn));return true;
@@ -495,7 +491,7 @@ const Orbit=(()=>{
       let r;
       if(format&&!Object.hasOwn(locales,lang))r={reason:"I don’t have that local format yet. Try Dutch, Spanish or French."};
       else if(format&&!Practice318.allowed(name,value))r={reason:kind==="list"?"Give three single words, separated by commas.":"Give a valid date like 2028-03-14."};
-      else if(name)r=learner318.resolve(name,value,persistent&&!study.status().paused,crypto.getRandomValues(new Uint32Array(1))[0]);
+      else if(name)r=reasoning.procedure(name,value,persistent&&!study.status().paused,crypto.getRandomValues(new Uint32Array(1))[0]);
       else r={reason:"Try “Apply procedure label to Lake-7” after saving a label rule."};
       talkReply(q,{subject:r.acquired?"Learned now · 32 checks passed":"Learned procedure",answer:r.value??r.reason,method:r.rule,pause:true},spoken);return true;
     }
@@ -515,7 +511,7 @@ const Orbit=(()=>{
     if(/^(?:skill lab|learn a (?:new )?skill|my learned skills|learn from examples|leer een vaardigheid)[.!?]*$/i.test(q)){
       skillPanel();return true;
     }
-    const inferred=SkillLab.fromAnswers(q,state.answers);
+    const inferred=reasoning.answers(q,state.answers);
     if(inferred){lastWeb=null;talkReply(q,inferred,spoken);return true;}
     if(/^(?:iphone actions|auron actions|set up iphone actions)$/.test(PhoneActions.norm(q))){
       input.value="";wakeGuide("actions");return true;
@@ -536,7 +532,7 @@ const Orbit=(()=>{
       return true;
     }
     if(webFollow(q,spoken))return true;
-    let r=OrbAssistant.interpret(q,state,{today:date(),sale:lastSale,last:lastAnswer,previousQuestion:recent.at(-1)?.question,needsTarget,watchStep});
+    let r=reasoning.interpret(q,state,{today:date(),sale:lastSale,last:lastAnswer,previousQuestion:recent.at(-1)?.question,needsTarget,watchStep});
     if(phone?.kind==="remind"){
       if(!r)r={subject:"iPhone",answer:"Review this reminder on your iPhone.",pause:true};
       r.phoneRequest=q;
@@ -587,17 +583,16 @@ const Orbit=(()=>{
     practiceSkills();
     const skills=[],bases=practiceRound?.skills.filter(s=>s.ok&&s.kernel)||[];
     const parents=()=>skills.concat(bases,evolution.skills()).filter(s=>s.ok&&s.kernel).slice(0,6);
-    const mark=Independent326.mark;
-    const discover=(text,used,all)=>Cognition317.discover(Independent40.parse(text),used,evolution.read().history,Strategy325,all?Independent326:null);
     for(const text of saved){
       try{
-        const used=parents(),all=text.startsWith(mark),model=discover(all?text.slice(mark.length):text,used,all);
+        const used=parents(),model=reasoning.saved(text,used,evolution.read().history);
         skills.push({...model,usedNames:used.map(s=>s.target)});
       }
       catch{skills.push({ok:false,reason:"Could not replay this table."});}
     }
     if(independent){
       add(body,"h2","Independent learning");
+      add(body,"small","Save a decision to use it with a calculation. For example, “Predict delivery for weight(3,4)” uses a saved weight formula.");
       button(body,"Autonomous cognition",cognitionPanel,"flow-link");
       add(body,"p","I can look for a pattern in past decisions or measure a real change using your device clock. Everything stays on this device.");
       button(body,"Find the next clock change",()=>assisted("When do the clocks change?"),"flow-link");
@@ -631,6 +626,7 @@ const Orbit=(()=>{
       }
       if(!skill.ok){add(output,"p",skill.reason||"No checked rule.");return;}
       add(output,"strong",skill.target+" · "+skill.rule);
+      if(skill.source)add(output,"small","Method · "+skill.source+(skill.source==="Cutoff comparison"?" · middle estimate from three methods.":""));
       if(skill.tried)add(output,"p",skill.tried+" expressions tested. "+(skill.width?
         "Approximation only. Reserved mean absolute error "+Number(skill.mae.toPrecision(4))+".":"Exact fit within numerical tolerance."));
       if(skill.trials?.length)add(output,"small","Training cross-validation · "+skill.trials.map(t=>t.width+" units, error "+Number(t.error.toPrecision(4))).join(" · "));
@@ -646,17 +642,17 @@ const Orbit=(()=>{
       button(actions,"Predict",()=>{
         const p=skill.predict(inputs.map(el=>el.value.trim()));
         result.textContent=(p.value==null?"No prediction":(p.estimated?"Estimate · ":"")+p.value)+". "+p.why+
-          (p.alternative&&Number.isFinite(p.position)?" A recorded outcome near "+Number(((p.range[0]+p.range[1])/2).toPrecision(6))+" could narrow the gap.":"");
+          (p.witness||(p.alternative&&Number.isFinite(p.position)?" A recorded outcome near "+Number(((p.range[0]+p.range[1])/2).toPrecision(6))+" could narrow the gap.":""));
       },"flow-link");
     }
     let update=-1;
     const learnButton=button(bar,"Learn",()=>{
       output.replaceChildren();const text=box.value.trim();
       try{
-        const combined=update<0?text:Independent326.append(saved[update].replace(/^AURON-HISTORY\/1\n/,""),text);
-        const used=parents(),skill=discover(combined,used,true);
+        const combined=update<0?text:Independent326.append(reasoning.unpack(saved[update]).text,text);
+        const used=parents(),skill=reasoning.learn(Independent40.parse(combined),{parents:used,history:evolution.read().history});
         skill.usedNames=used.map(s=>s.target);inspect(skill);
-        const record=(skill.report?mark:"")+combined;
+        const record=reasoning.pack(skill,combined);
         if(skill.ok&&persistent&&record.length<=100000&&(update>=0||saved.length<6)&&!saved.includes(record))button(grid(output,"flow-actions"),update<0?"Save examples on device":"Approve update",()=>{
           if(box.value.trim()===text&&confirm("Save this checked table in this browser for later predictions and reuse?")){
             try{remember(update<0?[...saved,record]:saved.map((t,i)=>i===update?record:t));}
@@ -676,6 +672,11 @@ const Orbit=(()=>{
         box.value=text;learnButton.click();
       }catch{output.replaceChildren();add(output,"p","Use a readable CSV under 100 KB.");}
     };
+    if(independent)button(bar,"Cutoff demo",()=>{
+      update=-1;file.value="";status.textContent="Fictional 48-row example. Predict 18.4 kg to see how the estimates compare.";
+      box.value="kg,delivery\n"+Array.from({length:48},(_,i)=>(i+1)+","+(i<18?"standard":"freight")).join("\n");
+      learnButton.click();
+    },"flow-link");
     button(bar,"Delivery demo",()=>{
       update=-1;file.value="";status.textContent="Fictional records for practice.";
       const weights=Array.from({length:48},(_,i)=>i+1).concat([18.1,18.3,18.55,18.6,18.7,18.8,18.9]);
@@ -693,7 +694,7 @@ const Orbit=(()=>{
     for(const [i,s] of skills.entries()){
       const group=grid(body,"flow-actions");
       button(group,(i+1)+" · "+(s.target||"Unavailable"),()=>{inspect(s);output.scrollIntoView({block:"nearest"});},"flow-link");
-      if(s.report)add(body,"small","Ask “Predict "+s.target+" for "+s.fields.join(" and ")+"” using your own values.");
+      if(s.ok&&reasoning.unpack(saved[i]).mode!=="legacy")add(body,"small","Ask “Predict "+s.target+" for "+s.fields.join(" and ")+"” using your own values.");
       if(s.kind==="policy"&&s.used+s.held>=48)button(group,"Add outcomes",()=>{
         update=i;box.value="";file.value="";output.replaceChildren();
         status.textContent="Updating "+s.target+". Paste new rows with the same header or select a file above. The original review stays fixed.";
@@ -1044,7 +1045,7 @@ const Orbit=(()=>{
   function publicAnswer(q,spoken,directOnly=false){
     const request=OrbWeb.request(q);
     if(taught(q)||state.teaching.some(x=>Neural.clean(x.phrase)===Neural.clean(q)))return false;
-    const proof=study.ask(q,methods.get);
+    const proof=reasoning.proof(q);
     if(proof){
       lastWeb={term:"Reasoning",rows:proof.rows,failed:[],proof:true};
       talkReply(q,{subject:"Reasoning",answer:proof.answer,web:lastWeb,
@@ -1086,7 +1087,7 @@ const Orbit=(()=>{
     }
     if(/^(?:reasoning lab|show (?:me )?(?:your )?(?:algorithms|reasoning methods))$/i.test(text)){methodPanel();return true;}
     if(/^(?:invent (?:an? )?(?:new )?(?:reasoning )?(?:algorithm|method)|run (?:a |the )?(?:reasoning )?experiment)$/i.test(text)){methodPanel(true);return true;}
-    const proposal=MethodAnswers.answer(text,methods.get,methods.operation);
+    const proposal=reasoning.method(text);
     if(proposal){
       lastWeb=null;previous=null;conversation={};lastSale=null;continuing=false;
       talkReply(q,proposal,spoken);return true;
@@ -1379,20 +1380,12 @@ const Orbit=(()=>{
     // Call only pure readers. In particular, never dispatch spoken content
     // through ask(), saved command mappings or approval buttons.
     const today=date();
-    const r=Quantities.solve(clean,conversation)||
-      SoulXVI.respond(state,clean,conversation.ctx23,today)||
-      Soul.respond(clean,state,conversation,today)||
-      Dialogue.respond(clean,state,conversation,today)||
-      ReasonIV.solve(clean,conversation)||ReasonIII.solve(clean,conversation);
+    const r=reasoning.reason(clean,state,conversation,today);
     if(r?.unknown&&publicAnswer(q,true))return;
     if(r?.answer&&typeof r.answer==="string"){
       previous=null;lastSale=null;SoulXVI.carry(r,conversation);conversation=r;
       const subject=r.label==="Local calculation"?"Calculation":r.lesson?"Knowledge":r.sale?"Profit estimate":r.topic==="decision"?"Business":"Conversation";
       talkReply(q,{subject,answer:r.answer,heading:r.heading});return;
-    }
-    const local=Sage.ask(state,clean,today);
-    if(local?.answer&&local.type!=="unknown"){
-      talkReply(q,{subject:"Your sources",answer:local.answer});return;
     }
     if(!publicAnswer(q,true))talkReply(q,{answer:"I couldn’t connect that to a task or a saved answer. Could you put it another way?"});
   }

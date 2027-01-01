@@ -127,6 +127,7 @@ function speak(text,btn,question=""){
     app+=(R/'strategy325.js').read_text()+'\n'
     app+=(R/'independent326.js').read_text()+'\n'
     app+=(R/'cognition327.js').read_text()+'\n'
+    app+=(R/'estimate326.js').read_text()+'\n'+(R/'unified328.js').read_text()+'\n'
     app+=(R/'iphone-actions.js').read_text()+'\n'
     app+=(R/'app-skills.js').read_text()+'\n'
     app+='\n'.join((R/path).read_text() for path in ('demonstrations323.js','example-engine323.js','example-dialogue323.js','example-ui323.js'))+'\n'
@@ -158,7 +159,7 @@ def package(project,version,expected):
     assert sri(script.encode()) in head and 'Auron '+version in script
     # The existing workflow pins the original standalone engine separately.
     engine_version=version
-    version='3.27'
+    version='3.28'
     head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Ultimate</title>')
     head=head.replace('Command guide','Find a skill').replace('All abilities','Find a skill')
     files={}

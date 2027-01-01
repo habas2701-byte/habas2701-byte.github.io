@@ -381,6 +381,18 @@ const Cognition327=(()=>{
     if(!near(before,measure(x,y))||!near(after,measure(x2,y2)))throw Error("The measured result disagrees. I can’t use this estimate.");
     return {before,after,change:after-before};
   }
-  return {device,experiment,decode,transfer,compare,challenge,
+  // Expose the operator vocabulary without any practice data or rates.
+  // Include both orders of the directional packing calculation.
+  function features(fields,nums){
+    const out=[];
+    for(const i of nums)for(const j of nums)if(i<j){
+      for(const k of [1,3,4,5,6]){
+        const [fn,show]=bases[k];
+        out.push({title:show(fields[i],fields[j]),value:x=>fn(+x[i],+x[j])});
+      }
+    }
+    return out;
+  }
+  return {device,experiment,decode,transfer,compare,challenge,features,
     list:instruments.map(([name,type])=>({name,type}))};
 })();

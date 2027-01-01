@@ -102,7 +102,7 @@ const Cognition317=(()=>{
     if(!(best.error<Math.min(.06*scale,.5*mae)))return {trials};
     return {trials,rule:"Neural estimate · "+best.width+" hidden units",width:best.width,scale,run:network(X,Y,best.width)};
   }
-  function learn(table,memory=[],neuralOnly=false){
+  function learn(table,memory=[],neuralOnly=false,search=symbolic){
     Independent40.validate(table);
     const {fields,target,rows}=table,n=Math.floor(Math.min(48,rows.length)*.75);
     const train=rows.slice(0,n),hold=rows.slice(n);
@@ -110,10 +110,11 @@ const Cognition317=(()=>{
     if(!train.every(r=>r.every(number)))return fail("Use numerical inputs and outcomes for program search.");
     const X=train.map(r=>r.slice(0,-1).map(Number)),Y=train.map(r=>+r.at(-1));
     if(new Set(Y).size<4)return fail("Too little variation. Try a decision rule.");
-    const exact=neuralOnly?{tried:0}:symbolic(X,Y,fields);
+    const exact=neuralOnly?{tried:0}:search(X,Y,fields);
     let m=exact;
     if(!m.run&&n>=18)m=neural(X,Y,memory);
-    const meta={tried:exact.tried,trials:m.trials||[],width:m.width||0,count:m.count||0};
+    const meta={tried:exact.tried,trials:m.trials||[],width:m.width||0,count:m.count||0,
+      methods:exact.methods,source:exact.source};
     if(!m.run)return fail("No reliable pattern on the fitting rows. Check for a missing input, noisy data or too few examples.",meta);
     const ranges=fields.map((_,j)=>[Math.min(...X.map(x=>x[j])),Math.max(...X.map(x=>x[j]))]);
     const outside=x=>x.some((z,j)=>z<ranges[j][0]||z>ranges[j][1]);
@@ -138,10 +139,10 @@ const Cognition317=(()=>{
       predict,rule:m.rule,mae:mean(errors),...meta,kernel:m.width?null:m.run};
   }
   // Existing rules are checked first. Never rescue a veto using a different fit.
-  function discover(table,parents,memory,strategy,history){
+  function discover(table,parents,memory,strategy,history,search){
     const old=SkillLab.study(table,4,parents,strategy,history);
     if(old.ok||!old.reason?.startsWith("No supported formula"))return old;
-    return learn(table,memory);
+    return learn(table,memory,false,search);
   }
   function practice(seed,memory=[]){
     const rand=random(seed),a=2+Math.floor(rand()*7),b=Math.floor(rand()*21);

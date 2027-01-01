@@ -217,7 +217,7 @@ function webFixture(){
     localStorage:{getItem:k=>prefs.get(k)??null,setItem:(k,v)=>prefs.set(k,v)},persistent:true,confirm:()=>true,recent:[],
     date:()=>today,update:fn=>{fn(s);Core.validate(s,Neural);},start:nop,taught:()=>false,Neural,
     talkReply(q,r,spoken){outputs.push({q,r,spoken});},navigator:{onLine:true}};
-  const handle=vm.runInNewContext(ui.slice(start,ui.indexOf("  function sourceCard(",end))+"\n({publicAnswer,webFollow,study})",ctx);
+  const handle=vm.runInNewContext(src("unified328.js")+"\nconst reasoning=Unified328.create({methods:()=>methods,study:()=>study});\n"+ui.slice(start,ui.indexOf("  function sourceCard(",end))+"\n({publicAnswer,webFollow,study})",ctx);
   return {...handle,outputs,requests,s,ctx,buttonsByLabel,ui};
 }
 const settled=()=>new Promise(resolve=>setImmediate(resolve));

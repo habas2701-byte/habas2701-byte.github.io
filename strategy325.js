@@ -219,7 +219,7 @@ const Strategy325=(()=>{
   }
   // Infer one cutoff per group, or a cutoff on a derived feature. All
   // plausible rules must agree. An unresolved interval is not a prediction.
-  function policy(table,train,check){
+  function policy(table,train,check,additional){
     const {fields,target}=table;
     const numeric=s=>typeof s==="string"&&/^[+-]?\d+(\.\d+)?$/.test(s)&&valid(+s);
     const columns=fields.map((_,i)=>i),nums=columns.filter(i=>train.every(r=>numeric(r[i])));
@@ -232,6 +232,7 @@ const Strategy325=(()=>{
         features.push({title:combine(op,fields[i],fields[j]),value:x=>binary[op][1](+x[i],+x[j])});
       }
     }
+    if(additional)features.push(...additional(fields,nums));
     const rules=[];
     for(const group of [-1,...categories]){
       const groups=new Map();
