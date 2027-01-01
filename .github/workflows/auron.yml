@@ -1,0 +1,70 @@
+name: Auron learning and updates
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['public-round.json']
+  workflow_dispatch:
+  schedule:
+    - cron: '27 2,8,14,20 * * *'
+
+concurrency:
+  group: auron-pages
+  cancel-in-progress: false
+
+permissions: {}
+jobs:
+  package:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Restore the initial verified source bundle once
+        if: hashFiles('auron.part00') != ''
+        run: |
+          set -euo pipefail
+          cat auron.part0[0-9] > "$RUNNER_TEMP/auron.tgz"
+          echo "9b93f98012d258d6e21a1b56fe5de8587e778502ce2bd963bb8a6b33756ecee5  $RUNNER_TEMP/auron.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/auron.tgz"
+          git add --pathspec-from-file=<(tar -tzf "$RUNNER_TEMP/auron.tgz" | grep -v '/$')
+          git rm --cached -- auron.part0[0-9]
+      - name: Rebuild the app and check the offline worker and data boundary
+        run: |
+          python3 -B build.py --version 3.16 --sha256 608663d017fab5aedccda49c99a2a9e7afcc3396af4fb9fa8496244181c496be
+          node --test check.cjs reasoning.test.cjs expansion.test.cjs study.test.cjs background.test.cjs
+      - name: Run public research and test new methods
+        run: node background.cjs
+      - name: Save the public checkpoint and initial verified source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add public-round.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Save verified public learning round"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
+          cp public-round.json dist/background.json
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+          retention-days: 1
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish Auron
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
