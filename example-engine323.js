@@ -9,7 +9,7 @@ const ExampleEngine323=(()=>{
   const clean=s=>s.toLowerCase().replace(/’/g,"'").replace(/(\d+) (?:per cent|percent)\b/g,"$1%")
     .replace(/[?!.,]+$/,"").trim();
   const tokens=s=>clean(s).replace(number," # ").replace(/[^a-z# ]/g," ")
-    .replace(/\b(buy|sell|earn|spend)ing\b/g,"$1").split(/\s+/)
+    .replace(/\b(buy|sell|earn|spend|pay)ing\b/g,"$1").replace(/\bcharging\b/g,"charge").split(/\s+/)
     .filter(x=>x&&!/^(the|is|was|were|i|a|an|in|have|my|me|and|on|at|it|for|do|can|what|if|of|our|with|to|are|please|how|many|will|we|s|ve|from|per)$/.test(x))
     .map(x=>x==="roas"?x:x.replace(/(box|bus)es$/,"$1").replace(/([a-z]{3,})s$/,"$1"));
   const unique=a=>[...new Set(a)];
@@ -147,7 +147,25 @@ const ExampleEngine323=(()=>{
       .sort((a,b)=>b.score-a.score);
     const best=assignments[0];
     if(best.score-assignments[1].score<.7||best.score<1||
-       best.order.filter((k,i)=>scores[i][k]>.2).length<t.fields.length-1)return null;
+       best.order.filter((k,i)=>scores[i][k]>.2).length<t.fields.length-1){
+      // Local noun groups can still give a complete, unambiguous mapping.
+      // Never use magnitude to decide which value belongs in a role.
+      const tags=positions.map(i=>{
+        const before=words[i-1],after=words[i+1],unit=after==="page"?words[i+2]:after;
+        if(t.name==="Reading plan"){
+          if(/^(day|daily|dag)$/.test(unit))return "daily";
+          if(/^(finished|done|read|completed|gelezen)$/.test(unit))return "read";
+          if(/^(novel|book|total|boek)$/.test(unit))return "pages";
+        }
+        if(t.name==="Capacity"){
+          if(/^(hold|fit|seat|capacity)$/.test(before))return "capacity";
+          if(/^(carry|transport|pack|deliver|move|total)$/.test(before))return "total";
+        }
+        return null;
+      });
+      if(!t.fields.every(f=>tags.includes(f)))return null;
+      return t.fields.map(f=>values[tags.indexOf(f)]);
+    }
     return t.fields.map((_,k)=>values[best.order.indexOf(k)]);
   }
   function values(s){return (s.match(number)||[]).map(Number);}

@@ -30,7 +30,8 @@ function transferDevice322(storage,clock=Date.now,teacher=measure322,symbolic=nu
          auto&&(fields.length!==2||rows.length!==42||parents.length))throw Error("Invalid saved skill.");
       const prior=skills.filter(s=>parents.includes(s.name));
       if(prior.length!==parents.length)throw Error("A prerequisite is missing.");
-      const model=T.study(rows,fields.length,prior,auto?32:undefined,auto?null:symbolic);
+      const search=entry.strategy===1?symbolic:(symbolic?.previous||symbolic);
+      const model=T.study(rows,fields.length,prior,auto?32:undefined,auto?null:search,entry.methods);
       if(!model.ok||model.ruleFor(fields)!==rule||model.parents.length!==parents.length)throw Error("A saved rule could not be verified.");
       skills.push({...model,name,fields,rule,auto});
     }
@@ -85,14 +86,35 @@ function transferDevice322(storage,clock=Date.now,teacher=measure322,symbolic=nu
     if(d.items.filter(s=>!s.auto).length>=8)throw Error("Forget one of the eight saved tables first.");
     // Preserve the full candidate context, including ties. Replay never
     // stores the unanswered rows or treats predictions as evidence.
-    d.items.push({name,fields,rows,rule:r.rule,auto:false,parents:n===2?[]:r.parents});
+    d.items.push({name,fields,rows,rule:r.rule,auto:false,parents:n===2?[]:r.parents,methods:r.m.methods,strategy:1});
     save(d,token);
   }
   function use(name,values){
     const m=open().skills.find(s=>s.name===name.trim().toLowerCase());
     if(!m)return {answer:"I don’t have that skill saved. Open Transfer lab."};
+    return answer(m,values);
+  }
+  function answer(m,values){
     const v=m.predict(values);
-    return {answer:v===null?"Check the inputs or try a case where the rules agree. Expected "+m.fields.join(", ")+".":m.name+" · "+T.fmt(v)+(m.outside(values)?". Outside the fitting range.":""),method:m.rule};
+    return {answer:v===null?"Check the inputs or try a case where the rules agree. Expected "+m.fields.join(", ")+".":m.name+" · "+T.fmt(v)+(m.outside(values)?". Outside the fitting range.":""),method:m.rule,privateTurn:true};
+  }
+  function question(text){
+    if(text.length>500)return null;
+    const request=text.toLowerCase().match(/^(?:calculate|what is|what's|work out) (?:my )?(.{1,31}?) (?:with|for|if) (.+)$/);
+    if(!request)return null;
+    const m=open().skills.find(s=>s.name===request[1]);
+    if(!m)return null;
+    const fields=m.fields.map(f=>f.toLowerCase()),values=[];
+    const parts=request[2].split(/\s*(?:,\s*(?:and )?|\band\b)\s*/);
+    const ask={answer:"For "+m.name+", give each value once. Use "+m.fields.join(", ")+" with plain numbers.",privateTurn:true};
+    for(const part of parts){
+      const pair=part.match(/^(.+?)\s+(?:(?:is|of|equals) )?([+-]?\d+(?:\.\d+)?)$/);
+      const reversed=part.match(/^([+-]?\d+(?:\.\d+)?)\s+(.+)$/);
+      const i=fields.indexOf(pair?.[1]??reversed?.[2]);
+      if(i<0||values[i]!==undefined)return ask;
+      values[i]=Number(pair?.[2]??reversed[1]);
+    }
+    return fields.every((_,i)=>Number.isFinite(values[i]))?answer(m,values):ask;
   }
   function forget(name,token){
     const {d}=open();
@@ -101,5 +123,5 @@ function transferDevice322(storage,clock=Date.now,teacher=measure322,symbolic=nu
     d.items=d.items.filter(s=>s.name!==name);save(d,token);
   }
   function clear(){storage()?.removeItem(key);}
-  return {open,practice,solve,remember,use,forget,clear};
+  return {open,practice,solve,remember,use,question,forget,clear};
 }

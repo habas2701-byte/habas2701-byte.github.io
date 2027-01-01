@@ -40,6 +40,9 @@ test("wording, speech and amount order change independently",()=>{
     ["Cash runway cash 5000 expenses 1500 income 500",5],
     ["Conversion orders 15 visitors 300",5],
     ["We have 47 guests and 6 seats per car, how many cars?",8],
+    ["86 pages done in a 421 page novel with 23 pages a day",15],
+    ["How many trips do I need to carry 63 parcels if the car fits 8?",8],
+    ["What margin will I get paying 28 and charging 80?",65],
     ["There are 450 pages, 50 done and I manage 25 per day",16]
   ])assert.equal(ask(q)?.value,y,q);
 });
@@ -57,7 +60,7 @@ test("follow-ups use a single scenario, expire and do not write personal questio
 });
 test("reject conflicting requests, zero denominators and extra costs",()=>{
   for(const q of ["Margin €70 price and $40 cost","Margin on cost 0 price 0","ROAS 400 revenue spend 0",
-    "86 pages done in a 421 page novel with 23 pages a day",
+    "I have 86 pages and 421 pages and 23 pages. How many days?",
     "I have 50 saved, need 150 and save 10 a month","margin cost 40 price 50 tax 5","margin and markup cost 10 price 30",
     "price 75 cost -30 margin","give me the net margin if cost 20 and price 70","margin 20 and 40",
     "price 2,500 cost 300 markup","I have 42 and save 8 weekly"])assert.equal(ask(q)?.value,undefined,q);

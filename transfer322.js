@@ -83,19 +83,23 @@ const Transfer322=(()=>{
     }
     return list;
   }
-  function study(rows,n,skills=[],reserved=Math.ceil(rows.length/4),symbolic=null){
-    if(!Number.isInteger(n)||n<2||n>4)throw Error("Use two to four inputs.");
+  function study(rows,n,skills=[],reserved=Math.ceil(rows.length/4),symbolic=null,replay){
+    if(!Number.isInteger(n)||n<1||n>4)throw Error("Use one to four inputs.");
     check(rows,n,6);
     const used=rows.length-reserved;
     if(!Number.isInteger(reserved)||reserved<2||used<4)throw Error("Need more fitting or reserved examples.");
     const train=rows.slice(0,used);
     const programs=candidates(n,skills);
-    const models=fit(programs,train);
+    let models=fit(programs,train);
+    if(symbolic?.direct&&(!models.length||models[0].cost>1)){
+      const direct=symbolic.direct(train,n);
+      if(direct.length&&(!models.length||direct[0].cost<models[0].cost))models=direct;
+    }
     // Try the older symbolic grammar only when no primary rule fits the
     // training partition. Never let a failed validation select a new model.
     let extra=null;
     if(!models.length&&symbolic&&used>=6&&new Set(train.map(r=>r[n])).size>=4){
-      extra=symbolic(train.map(r=>r.slice(0,n)),train.map(r=>r[n]),Array.from({length:n},(_,i)=>"#"+i));
+      extra=symbolic(train.map(r=>r.slice(0,n)),train.map(r=>r[n]),Array.from({length:n},(_,i)=>"#"+i),replay);
       if(extra.run&&extra.count<=64){
         models.push({cost:1,mask:(1<<n)-1,run:extra.run,
           show:names=>extra.rule.replace(/#(\d+)/g,(_,i)=>names[+i])});
@@ -121,6 +125,7 @@ const Transfer322=(()=>{
     const parents=[...new Set(best.map(m=>m.parent).filter(Boolean))];
     const depth=1+Math.max(0,...skills.filter(s=>parents.includes(s.name)).map(s=>s.depth||1));
     return {ok:true,used,held:reserved,tried:programs.length+(extra?.tried||0),ties:extra?.count||best.length,predict,parents,depth,symbolic:!!extra,
+      methods:extra?.methods,source:extra?.source||best[0].source,
       outside:x=>x.some((v,i)=>v<bounds[i][0]||v>bounds[i][1]),
       ruleFor:best[0].show,parent:best[0].parent};
   }
@@ -169,9 +174,9 @@ const Transfer322=(()=>{
     const sep=lines[0]?.includes("\t")?"\t":lines[0]?.includes(";")?";":",";
     const split=s=>s.split(sep).map(v=>v.trim());
     const names=split(lines.shift()||""),n=names.length-1;
-    if(n<2||n>4||!names.every(s=>/^[\p{L}][\p{L}\d _.-]{0,30}$/u.test(s))||
+    if(n<1||n>4||!names.every(s=>/^[\p{L}][\p{L}\d _.-]{0,30}$/u.test(s))||
        new Set(names.map(s=>s.toLowerCase())).size!==n+1||lines.length>128)
-      throw Error("Use 3–5 distinct column names and at most 128 rows.");
+      throw Error("Use 2–5 distinct column names and at most 128 rows.");
     const data=lines.map(split);
     const gaps=new Set();
     for(const row of data){

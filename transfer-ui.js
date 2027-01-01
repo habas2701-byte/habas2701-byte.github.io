@@ -16,7 +16,7 @@ function transferBranch322(body,device,enabled,reopen,example=false,draft=""){
   const {skills,token,d}=snapshot;
   status.textContent=d.last||"No checked measurements yet.";
   add(body,"h2","Fill missing values");
-  add(body,"small","Paste a numeric table with 2–4 inputs and a result. Use at least six complete rows. Put ? in one column for new cases. Nothing leaves this device.");
+  add(body,"small","Paste a numeric table with 1–4 inputs and a result. Use at least six complete rows. Put ? in one column for new cases. Nothing leaves this device.");
   const text=add(body,"textarea","","skill-data");
   text.rows=5;text.maxLength=24000;text.spellcheck=false;text.autocomplete="off";
   text.setAttribute("aria-label","Transfer examples");
@@ -34,7 +34,8 @@ function transferBranch322(body,device,enabled,reopen,example=false,draft=""){
         add(area,"p","Row "+row.line+" · "+task.target+" · "+(row.value===null?"No answer. Rules disagree or input out of range.":
           T.fmt(row.value)+(row.outside?" · outside fitting range":"")));
       }
-      add(area,"strong",m.parent?"Reused "+m.parent:m.symbolic?"Found by extended formula search":"Learned from this table");
+      add(area,"strong",m.parent?"Reused "+m.parent:m.methods?"Combined a practice rule · "+m.source:
+        m.source?"Combined calculations":m.symbolic?"Found by extended formula search":"Learned from this table");
       add(area,"p",r.rule);
       add(area,"small",m.used+" fitting rows · "+m.held+" reserved checks passed. Inferred values can be wrong.");
       if(enabled)btn(area,"Save skill on device",()=>{
@@ -57,7 +58,7 @@ function transferBranch322(body,device,enabled,reopen,example=false,draft=""){
   for(const s of skills){
     add(details,"strong",s.name+" · "+s.held+" checks");
     add(details,"p",s.rule);
-    add(details,"small","Try “use skill "+s.name+" with "+s.fields.map((_,i)=>i+3).join(", ")+"”. Input order · "+s.fields.join(", ")+".");
+    add(details,"small","Try “Calculate "+s.name+" with "+s.fields.map((f,i)=>f+" "+(i+3)).join(", ")+"”.");
     btn(details,"Forget "+s.name,()=>{
       if(confirm("Forget this skill? Automatic measurements can be learned again.")){device.forget(s.name,token);reopen();}
     });

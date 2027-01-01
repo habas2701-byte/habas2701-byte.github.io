@@ -25,6 +25,7 @@ const Orbit=(()=>{
     catch{toast("Voice settings will last until you close Auron.");}
   }
   function clearVoice(){
+    strategies.clear();
     tutor323.clear();
     transfer322.clear();
     background?.clear();
@@ -40,7 +41,9 @@ const Orbit=(()=>{
   const dialogue=makeDialogue();
   const evolution=evolutionDevice(()=>persistent?localStorage:null);
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
-  const transfer322=transferDevice322(()=>persistent?localStorage:null,Date.now,measure322,Cognition317.symbolic);
+  const strategies=Strategy325.device(()=>persistent?localStorage:null);
+  const transfer322=transferDevice322(()=>persistent?localStorage:null,Date.now,measure322,
+    Strategy325.extend(Cognition317.symbolic,strategies));
   const tutor323=exampleTutor323(()=>persistent?localStorage:null,wording.clean);
   function examplesPanel(draft=""){
     tutor323.reset();stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Examples");
@@ -48,6 +51,7 @@ const Orbit=(()=>{
   }
   function transferPanel(example=false,draft=""){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Transfer lab");
+    if(persistent&&!study.status().paused)strategies.advance(crypto.getRandomValues(new Uint32Array(1))[0]);
     transferBranch322(body,transfer322,persistent&&!study.status().paused,transferPanel,example,draft);
   }
   function learnPanel(goal,draft=""){
@@ -419,6 +423,14 @@ const Orbit=(()=>{
       talkReply(q,support,spoken);return true;
     }
     const learn=request.toLowerCase().replace(/[.!?]+$/,"");
+    let savedCalculation;
+    try{savedCalculation=transfer322.question(spoken?wording.clean(learn):learn);}
+    catch{savedCalculation={answer:"I couldn’t verify the stored calculation. Check Transfer lab.",privateTurn:true};}
+    if(savedCalculation){
+      tutor323.reset();lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
+      needsTarget=false;watchStep=null;
+      talkReply(q,{subject:"Transfer lab",...savedCalculation},spoken);return true;
+    }
     const example=tutor323.turn(request);
     if(example){
       lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
@@ -532,7 +544,7 @@ const Orbit=(()=>{
     });
     practiceRound=next;
   }
-  function skillPanel(expand=false){
+  function skillPanel(expand=false,draft=""){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Skill lab");
     const key="auron.skill.tables.v1";
     let raw="[]",saved=[];
@@ -549,7 +561,7 @@ const Orbit=(()=>{
     practiceSkills();
     const skills=[],bases=practiceRound?.skills.filter(s=>s.ok&&s.kernel)||[];
     const parents=()=>skills.concat(bases,evolution.skills()).filter(s=>s.ok&&s.kernel).slice(0,6);
-    const discover=(text,used)=>Cognition317.discover(Independent40.parse(text),used,evolution.read().history);
+    const discover=(text,used)=>Cognition317.discover(Independent40.parse(text),used,evolution.read().history,Strategy325);
     for(const text of saved){
       try{
         const used=parents(),model=discover(text,used);
@@ -580,7 +592,7 @@ const Orbit=(()=>{
       if(skill.tried)add(output,"p",skill.tried+" expressions tested. "+(skill.width?
         "Approximation only. Reserved mean absolute error "+Number(skill.mae.toPrecision(4))+".":"Exact fit within numerical tolerance."));
       if(skill.trials?.length)add(output,"small","Training cross-validation · "+skill.trials.map(t=>t.width+" units, error "+Number(t.error.toPrecision(4))).join(" · "));
-      add(output,"p",skill.used+" fitting rows including "+skill.extra+" extra records selected by Auron. Passed "+skill.held+" reserved checks.");
+      add(output,"p",skill.used+" fitting rows"+(skill.extra?" including "+skill.extra+" extra records selected by Auron":"")+". Passed "+skill.held+" reserved checks.");
       if(skill.parents?.length)add(output,"p","Reused "+skill.parents.map(i=>"skill "+(i+1)+" ("+skill.usedNames[i]+")").join(", ")+".");
       for(const row of skill.trace||[])add(output,"small","Row "+(50+row.index)+" · "+row.reason+" · "+skill.fields[row.field]);
       const inputs=skill.fields.map(field=>{
@@ -592,10 +604,10 @@ const Orbit=(()=>{
       button(actions,"Predict",()=>{
         const p=skill.predict(inputs.map(el=>el.value.trim()));
         result.textContent=(p.value==null?"No prediction":(p.estimated?"Estimate · ":"")+p.value)+". "+p.why+
-          (p.alternative&&Number.isFinite(p.position)?" Assuming a uniform cutoff in this gap, "+p.value+" has "+Math.round(100*(+inputs[p.field].value<=p.split?1-p.position:p.position))+"% support. Alternative · "+p.alternative+".":"");
+          (p.alternative&&Number.isFinite(p.position)?" Assuming a uniform cutoff in this gap, "+p.value+" has "+Math.round(100*(+inputs[p.field].value<=p.split?1-p.position:p.position))+"% support. Alternative · "+p.alternative+". A real example near "+Number(((p.range[0]+p.range[1])/2).toPrecision(6))+" would help.":"");
       },"flow-link");
     }
-    button(bar,"Learn",()=>{
+    const learnButton=button(bar,"Learn",()=>{
       output.replaceChildren();const text=box.value.trim();
       try{
         const used=parents(),skill=discover(text,used);
@@ -610,6 +622,7 @@ const Orbit=(()=>{
       box.value="length,width,area\n"+[[2,3],[5,4],[8,1],[9,9],[3,12],[4,6],[1,1],[7,2],[4,9],[6,10],[11,2],[7,8]].map(([a,b])=>[a,b,a*b].join(",")).join("\n");
     },"flow-link");
     box.oninput=()=>output.replaceChildren();
+    if(draft){box.value=draft;learnButton.click();output.scrollIntoView({block:"nearest"});}
     add(body,"small","I reserve the last quarter of the first 48 rows. For decisions I can select up to four more historical outcomes. For formulas, extra rows only check the result. Neural estimates need 24 or more records. Their average reserved error must stay within 4% of the training range.");
     for(const [i,s] of skills.entries()){
       const group=grid(body,"flow-actions");
@@ -625,6 +638,15 @@ const Orbit=(()=>{
     const pending=run||methods.status().busy||!methods.status().report&&!methods.status().problem?methods.run(run):null;
     const {report,problem,busy}=methods.status();
     const heading=add(body,"h2",busy?"Testing new methods…":"Local experiments");
+    const lab=strategies.open(),detail325=add(body,"details","","flow-evidence");
+    add(detail325,"summary","Calculation practice · "+lab.programs.size+" reusable methods");
+    add(detail325,"small","I choose examples that distinguish competing rules, then require 32 new checks before reuse. These are local simulations.");
+    for(const p of lab.programs.values())add(detail325,"p",p.label+" · "+p.show(["a","b"]));
+    if(lab.failed)add(detail325,"small",lab.failed+" uncertain trials. Earlier verified methods were kept.");
+    if(lab.temporary)add(detail325,"small","Temporary practice only. Storage is unavailable.");
+    if(!study.status().paused)button(detail325,"Practice calculations",()=>{
+      strategies.advance(crypto.getRandomValues(new Uint32Array(1))[0],true);methodPanel();
+    },"flow-link");
     button(body,"Skill lab",()=>skillPanel(),"flow-link");
     if(problem)add(body,"small",problem);
     if(report){
@@ -1738,13 +1760,14 @@ const Orbit=(()=>{
     const next=button(grid(body,"flow-actions"),"Continue",()=>{
       const text=area.value.trim(),kind=Ultimate324.kind(text);
       if(kind==="weekly")venturePanel(text);
+      else if(kind==="policy")skillPanel(false,text);
       else if(kind==="table")transferPanel(false,text);
       else if(kind==="procedure")learnPanel("guide",text);
       else if(kind==="questions"&&text.length<=6000)examplesPanel(text);
       else hint.textContent="Use a table with a header, or 8 worked examples separated by arrows. Keep questions under 6,000 characters.";
     });
     area.oninput=()=>{
-      const name=({weekly:"Review weekly figures",procedure:"Check text procedure",questions:"Check worked questions",table:"Check numeric table"})[Ultimate324.kind(area.value)];
+      const name=({weekly:"Review weekly figures",policy:"Check a rule",procedure:"Check text procedure",questions:"Check worked questions",table:"Check numeric table"})[Ultimate324.kind(area.value)];
       next.textContent=name||"Continue";
     };
     button(next.parentElement,"Try a sample",()=>examplesPanel(),"flow-link");
@@ -1902,6 +1925,7 @@ const Orbit=(()=>{
       if(document.hidden)methods.cancel();
       else if(!study.status().paused){
         void methods.run();practiceSkills();
+        if(persistent)strategies.advance(crypto.getRandomValues(new Uint32Array(1))[0]);
         if(persistent)try{transfer322.practice(crypto.getRandomValues(new Uint32Array(1))[0]);}
         catch{toast("Measurement paused. Check Transfer lab.");}
         if(persistent)try{learner318.advance(crypto.getRandomValues(new Uint32Array(1))[0]);}

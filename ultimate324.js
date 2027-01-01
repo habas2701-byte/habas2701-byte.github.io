@@ -49,8 +49,11 @@ const Ultimate324=(()=>{
       }))return "questions";
       return "procedure";
     }
-    if(lines.every(l=>l.split("\t").length===2))return "procedure";
-    if(lines[0].split(/[;,\t]/).length>=3)return "table";
+    const sep=lines[0].includes("\t")?"\t":lines[0].includes(";")?";":",";
+    const cols=lines[0].split(sep).length;
+    const nums=lines.slice(1).every(l=>l.split(sep).every(s=>/^(?:\?|[+-]?\d+(?:\.\d+)?)?$/.test(s.trim())));
+    if(cols===2&&sep==="\t"&&!nums)return "procedure";
+    if(cols>=2)return !nums?"policy":"table";
     return null;
   }
   function revise(sale,q){

@@ -123,7 +123,7 @@ const SkillLab=(()=>{
     }
     return solutions;
   }
-  function study(table,budget=4,parents=[]){
+  function study(table,budget=4,parents=[],strategy){
     Independent40.validate(table);
     const {fields,target,rows}=table,n=Math.min(48,rows.length),held=Math.ceil(n/4),train=rows.slice(0,n-held),check=rows.slice(n-held,n);
     const fail=reason=>({ok:false,reason,fields,target,held});
@@ -147,6 +147,8 @@ const SkillLab=(()=>{
         parents:models[0].parents,rule:models[0].label.replace(/x(\d)/g,(_,i)=>fields[+i]),alternatives:models.length};
     }
     const base={fields,target,rows:rows.slice(0,n)};
+    if(strategy&&rows.length<=48&&train.length>=12&&!Boundary43.fit({...base,rows:train},"central").ok)
+      return strategy.policy(table,train,check);
     const {model,trace}=rows.length>48?acquire(base,rows.slice(48).map(r=>r.slice(0,-1)),i=>rows[48+i].at(-1),budget):
       {model:Boundary43.study(base,n,"central"),trace:[]};
     if(!model.ok)return {...fail(model.reason),trace};

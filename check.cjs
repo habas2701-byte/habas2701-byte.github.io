@@ -2,6 +2,7 @@ const {test}=require('node:test');
 require('./transfer322.test.cjs');
 require('./examples323.test.cjs');
 require('./ultimate324.test.cjs');
+require('./strategy325.test.cjs');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {createHash,webcrypto}=require('node:crypto');

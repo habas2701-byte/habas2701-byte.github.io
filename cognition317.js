@@ -138,8 +138,8 @@ const Cognition317=(()=>{
       predict,rule:m.rule,mae:mean(errors),...meta,kernel:m.width?null:m.run};
   }
   // Existing rules are checked first. Never rescue a veto using a different fit.
-  function discover(table,parents,memory){
-    const old=SkillLab.study(table,4,parents);
+  function discover(table,parents,memory,strategy){
+    const old=SkillLab.study(table,4,parents,strategy);
     if(old.ok||!old.reason?.startsWith("No supported formula"))return old;
     return learn(table,memory);
   }
