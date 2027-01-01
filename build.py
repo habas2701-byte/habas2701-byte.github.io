@@ -111,6 +111,7 @@ function speak(text,btn,question=""){
     app+=(R/'iphone-actions.js').read_text()+'\n'
     app+=(R/'app-skills.js').read_text()+'\n'
     app+=(R/'skill-lab.js').read_text()+'\n'+(R/'dialogue.js').read_text()+'\n'
+    app+='\n'.join((R/path).read_text() for path in ('cognition317.js','evolution-device.js','venture317.js','venture-device.js'))+'\n'
     app+='\n'.join((R/path).read_text() for path in ('orb-tasks.js','orb-voice.js','spoken-request.js','speech-engine.js','speech-input.js','speech-output.js','wake.js','orb-assistant.js','orb-sources.js','orb-web.js','orb-study.js','study-graph.js','study-cycle.js','study-device.js','operation-lab.js','method-lab.js','method-answers.js','method-device.js','public-study.js','orb-ui.js'))
     app+='\nconst replyVoice=makeReplyVoice(window,offlineButlerPack,audioDevice,toast);\n'
     replace('initData();initDomain();Orb.init();setupSync();',app+'\ninitData();initDomain();Orbit.init();Orb.init();setupSync();')
@@ -133,6 +134,10 @@ def package(project,version,expected):
     script,end=rest.rsplit('</script>',1)
     sri=lambda data:'sha256-'+base64.b64encode(hashlib.sha256(data).digest()).decode()
     assert sri(script.encode()) in head and 'Auron '+version in script
+    # The existing workflow pins the original standalone engine separately.
+    engine_version=version
+    version='3.17'
+    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Cognitive Evolution</title>')
     files={}
     def asset(name,body,defer=True):
         data=body.encode()
@@ -222,7 +227,7 @@ function changedOnDisk(){return raw!==localStorage.getItem(key);}
     for old in out.glob('human-*.bin'):
         if '/'+old.name not in files:old.unlink()
     assert {"/"+p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}==set(files)|voice_paths
-    (R/'release-source.json').write_text(json.dumps(dict(version=version,standalone_sha256=expected,release=release),indent=2)+'\n')
+    (R/'release-source.json').write_text(json.dumps(dict(version=version,engine=engine_version,standalone_sha256=expected,release=release),indent=2)+'\n')
     print(version,release,len(files),'assets',sum(map(len,files.values())),'bytes')
 if __name__=="__main__":
     p=argparse.ArgumentParser()
