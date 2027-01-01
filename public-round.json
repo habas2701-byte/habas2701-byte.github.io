@@ -1,8 +1,165 @@
 {
  "format": "auron-exercises-1",
- "time": 1798797379008,
- "round": 3,
+ "time": 1798811246417,
+ "round": 4,
  "graph": [
+  {
+   "id": "Q5",
+   "name": "human",
+   "term": "Human",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q2250224",
+     "individual person"
+    ],
+    [
+     "P279",
+     "Q154954",
+     "natural person"
+    ],
+    [
+     "P279",
+     "Q142839478",
+     "individual mammal"
+    ],
+    [
+     "P31",
+     "Q142364219",
+     "kind of concrete object"
+    ],
+    [
+     "P527",
+     "Q23852",
+     "human body"
+    ],
+    [
+     "P361",
+     "Q8425",
+     "society"
+    ],
+    [
+     "P361",
+     "Q1156970",
+     "humanity"
+    ],
+    [
+     "P361",
+     "Q42762",
+     "biosphere"
+    ],
+    [
+     "P361",
+     "Q16334295",
+     "group of humans"
+    ],
+    [
+     "P2283",
+     "Q8205328",
+     "artificial physical object"
+    ],
+    [
+     "P2283",
+     "Q39546",
+     "physical tool"
+    ],
+    [
+     "P2283",
+     "Q315",
+     "language"
+    ],
+    [
+     "P2283",
+     "Q37260",
+     "writing"
+    ]
+   ]
+  },
+  {
+   "id": "Q2250224",
+   "name": "individual person",
+   "term": "individual person",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q215627",
+     "person"
+    ],
+    [
+     "P279",
+     "Q795052",
+     "individual"
+    ],
+    [
+     "P279",
+     "Q141164427",
+     "agentive physical object"
+    ],
+    [
+     "P31",
+     "Q104086571",
+     "first-order class"
+    ]
+   ]
+  },
+  {
+   "id": "Q154954",
+   "name": "natural person",
+   "term": "Natural person",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q3778211",
+     "legal person"
+    ],
+    [
+     "P279",
+     "Q5891007",
+     "anatomically modern human"
+    ],
+    [
+     "P31",
+     "Q2135465",
+     "legal term or legal concept"
+    ],
+    [
+     "P31",
+     "Q10541491",
+     "legal form"
+    ],
+    [
+     "P31",
+     "Q134601860",
+     "class of person"
+    ],
+    [
+     "P31",
+     "Q111360549",
+     "type of physical object"
+    ]
+   ]
+  },
+  {
+   "id": "Q142839478",
+   "name": "individual mammal",
+   "term": "individual mammal",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q142839452",
+     "individual animalian"
+    ],
+    [
+     "P279",
+     "Q110551885",
+     "mammal"
+    ]
+   ]
+  },
   {
    "id": "Q105764136",
    "name": "employees",
@@ -200,11 +357,12 @@
   }
  ],
  "recent": [
+  "Q5",
   "Q105764136",
   "Q650241",
   "Q22687"
  ],
- "discovered": 1,
+ "discovered": 4,
  "results": {
   "cost": {
    "program": {
@@ -220,8 +378,8 @@
    "failure": null,
    "lineage": [],
    "replay": [
-    2997307702,
-    4203067857
+    1746318154,
+    2997307702
    ]
   },
   "capacity": {
@@ -238,8 +396,8 @@
    "failure": null,
    "lineage": [],
    "replay": [
-    476000029,
-    1655417084
+    322931233,
+    476000029
    ]
   },
   "reliability": {
@@ -260,8 +418,8 @@
    "failure": null,
    "lineage": [],
    "replay": [
-    870245848,
-    622260267
+    82517260,
+    870245848
    ]
   },
   "links": {
@@ -278,8 +436,8 @@
    "failure": null,
    "lineage": [],
    "replay": [
-    543993687,
-    3061663630
+    1979643,
+    543993687
    ]
   },
   "net": {
@@ -300,8 +458,8 @@
    "failure": null,
    "lineage": [],
    "replay": [
-    1330611402,
-    1747724693
+    1939252766,
+    1330611402
    ]
   },
   "risk": {
@@ -318,8 +476,8 @@
    "failure": null,
    "lineage": [],
    "replay": [
-    3927649697,
-    785083888
+    1513314021,
+    3927649697
    ]
   },
   "loss": {
@@ -347,8 +505,8 @@
     "reliability"
    ],
    "replay": [
-    1756850828,
-    1728129167
+    3255212800,
+    1756850828
    ]
   }
  },
@@ -838,9 +996,199 @@
      "!0001101"
     ],
     "checked": 190
+   },
+   {
+    "code": "!00010001",
+    "table": [
+     [
+      1,
+      0
+     ],
+     [
+      2,
+      0
+     ],
+     [
+      3,
+      0
+     ],
+     [
+      3,
+      4
+     ],
+     [
+      5,
+      0
+     ],
+     [
+      6,
+      0
+     ],
+     [
+      7,
+      0
+     ],
+     [
+      3,
+      -1
+     ]
+    ],
+    "queries": 74,
+    "repairs": 7,
+    "uses": [],
+    "checked": 510
+   },
+   {
+    "code": "!0001101&!00010001",
+    "table": [
+     [
+      1,
+      0
+     ],
+     [
+      2,
+      0
+     ],
+     [
+      3,
+      0
+     ],
+     [
+      3,
+      4
+     ],
+     [
+      5,
+      6
+     ],
+     [
+      7,
+      0
+     ],
+     [
+      8,
+      0
+     ],
+     [
+      9,
+      0
+     ],
+     [
+      2,
+      -1
+     ],
+     [
+      3,
+      -1
+     ]
+    ],
+    "queries": 82,
+    "repairs": 6,
+    "uses": [
+     "!0001101",
+     "!00010001"
+    ],
+    "checked": 508
+   },
+   {
+    "code": "!00011101",
+    "table": [
+     [
+      1,
+      0
+     ],
+     [
+      2,
+      0
+     ],
+     [
+      3,
+      0
+     ],
+     [
+      3,
+      4
+     ],
+     [
+      1,
+      5
+     ],
+     [
+      1,
+      6
+     ],
+     [
+      7,
+      0
+     ],
+     [
+      2,
+      -1
+     ]
+    ],
+    "queries": 66,
+    "repairs": 5,
+    "uses": [],
+    "checked": 510
+   },
+   {
+    "code": "!00010001&!00011101",
+    "table": [
+     [
+      1,
+      0
+     ],
+     [
+      2,
+      0
+     ],
+     [
+      3,
+      0
+     ],
+     [
+      3,
+      4
+     ],
+     [
+      5,
+      6
+     ],
+     [
+      7,
+      0
+     ],
+     [
+      1,
+      8
+     ],
+     [
+      9,
+      0
+     ],
+     [
+      10,
+      0
+     ],
+     [
+      3,
+      -1
+     ],
+     [
+      2,
+      -1
+     ]
+    ],
+    "queries": 107,
+    "repairs": 8,
+    "uses": [
+     "!00010001",
+     "!00011101"
+    ],
+    "checked": 510
    }
   ]
  },
  "passed": 244,
- "schedules": 168
+ "schedules": 216
 }
