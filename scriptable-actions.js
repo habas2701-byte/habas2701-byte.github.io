@@ -1,6 +1,6 @@
 // Auron Actions · private iPhone companion. Install as a separate script.
 // Run directly for setup. In Shortcuts, pass a question to Run Script.
-// The only output is a spoken-ready reply. No network, URLs or dynamic code.
+// No network client or dynamic code. iOS controls sharing and composers.
 async function auronPhone(){
   const A=PhoneActions,key="auron.iphone.actions.v1";
   const get=()=>Keychain.contains(key)?JSON.parse(Keychain.get(key)):A.defaultState();
@@ -40,21 +40,34 @@ async function auronPhone(){
     const access=await select("Reminders","Read due tasks from one list?",["No","Choose a list"]);
     if(access<0)return "Cancelled.";
     const list=access===1?await choose("Reminders",()=>Calendar.forReminders()):null;
-    if(!list&&!school&&!agenda)return "No sources selected. Settings unchanged.";
+    if(!list&&!school&&!agenda&&await select("No sources","Continue with just the pickers and composers?",["Continue"])!==0)return "Settings unchanged.";
     const detail=await select("Spoken privacy","People nearby might hear a reply, even while locked. Calendar names and titles can be sensitive.",
       ["Times and counts only","Also speak titles and locations"]);
     if(detail<0)return "Cancelled.";
-    const changes=list||agenda||ride?await select("Allow proposals?","Reminders, calendar blocks and local alerts need an on-screen review. A chosen calendar or list may sync through its account.",
-      ["Read only","Allow proposals"]):0;
+    const changes=await select("Allow proposals?","Reminders, calendar blocks and local alerts need an on-screen review. A chosen calendar or list may sync through its account.",
+      ["Read only","Allow proposals"]);
     if(changes<0)return "Cancelled.";
     const writes=changes===1;
     const writeCalendar=agenda&&writes?await choose("Calendar for focus blocks",()=>Calendar.forEvents(),true):null;
-    const coach=await select("Local learning","Allow up to five recent short, unrecognized phrases to be kept in Scriptable’s Keychain for review? Do not dictate secrets.",
+    const coach=await select("Local learning","Store up to five short unrecognized phrases in Keychain for review? Do not dictate secrets.",
       ["No","Keep recent misses for review"]);
     if(coach<0)return "Cancelled.";
     state.prefs={school,agenda,list,writes,writeCalendar,travel:ride?+ride:null,details:detail===1,coach:coach===1};
-    state.snapshots={};state.history=[];state.last=null;delete state.pending;
-    save();return "Ready. Run the Auron Actions shortcut with a question. Settings are saved in Scriptable.";
+    state.snapshots={};state.history=[];state.last=null;delete state.pending;delete state.routes;delete state.formats;
+    save();return "Ready. Run the script again and choose App learning for automatic list discovery. Changing access resets that choice.";
+  }
+  async function learning(){
+    const i=await select("App learning","All lists includes future and shared lists available to Reminders. Smart sorting compares open tasks locally. Remember also stores up to 48 words and list labels from verified saves plus action counts by text format in Keychain. Every write needs Save.",
+      ["Original list only · forget learning","All lists · use live examples only","All lists · also remember verified choices","Original list · learn picker choices only"]);
+    if(i<0)return "Cancelled.";
+    if(i===1||i===2)await Calendar.forReminders();
+    state.prefs.allLists=i===1||i===2;state.prefs.learnLists=i===2;
+    state.prefs.learnPicker=i===2||i===3;
+    if(i!==2)delete state.routes;
+    if(!state.prefs.learnPicker)delete state.formats;
+    state.last=null;delete state.pending;save();
+    if(i===3)return "Picker learning enabled. Say handle this, followed by some text.";
+    return i>0?"Run discover apps. For sorting, allow proposals and say smart task followed by the task.":"Extra list access and saved sorting words cleared.";
   }
   const names=["School timetable","Calendar","Reminders","Morning briefing","Departure time","Timetable changes"];
   async function learn(){
@@ -75,11 +88,13 @@ async function auronPhone(){
     const counts=Object.entries(state.counts).map(([k,v])=>k+" "+v).join(" · ");
     const options=["Try a command","Change access","Teach or correct a phrase","Forget a phrase","Reset local companion"];
     options.splice(4,0,"Manage departure alerts");
+    options.push("App learning");
     if(state.pending&&state.pending.until>Date.now())options.unshift("Review proposed change");
     const i=await select("Auron Actions",state.skills.length+" learned phrases. "+(counts||"Ready to use."),options);
     if(i<0)return "";
     if(options[i]==="Review proposed change")return execute(state.pending.request,state.pending);
     switch(options[i]){
+      case "App learning":return learning();
       case "Change access":return setup();
       case "Manage departure alerts":{
         const alerts=(await Notification.allPending()).filter(x=>x.identifier==="auron.departure."+(+x.nextTriggerDate));
@@ -164,9 +179,15 @@ async function auronPhone(){
       }catch{return null;}
     }
   };
+  /* APP_SKILLS */
   async function execute(request,pending=null){
     if(!request||typeof request!=="string"||request.length>320)return "Try next class, my reminders or morning briefing.";
     const parsed=A.parse(request,new Date(),state);
+    const app=!parsed&&!pending&&AppSkills.parse(request);
+    if(app){
+      if(state.last){state.last=null;save();}
+      return app.type==="organize"?receiveText([app.body]):useApps(app);
+    }
     if(parsed?.kind==="bridge")return parsed.prompt;
     if(!state.prefs)return "Run Auron Actions in Scriptable to choose your permissions first.";
     function count(label){state.counts[label]=Math.min(99999,(state.counts[label]||0)+1);}
@@ -207,17 +228,19 @@ async function auronPhone(){
     return result;
   }
   let output;
-  const direct=config.runsInApp&&args.shortcutParameter==null;
+  const shared=config.runsInActionExtension&&args.shortcutParameter==null;
+  const direct=config.runsInApp&&args.shortcutParameter==null&&!shared;
   try{
-    output=direct?await menu():await execute(args.shortcutParameter);
+    output=shared?await receiveText():direct?await menu():await execute(args.shortcutParameter);
   }catch(e){
     output=({cancel:"Cancelled. Nothing saved.",list:"Choose an available Reminders list and allow access in iOS.",
       school:"Select a school calendar in Auron Actions first.",agenda:"Enable Calendar access and select the correct calendars in Auron Actions.",
+      screen:"Unlock your phone. Run Auron Actions in Scriptable and choose Try a command.",
       changed:"The proposal changed. Ask again for a new preview.",readonly:"That calendar or list is read only.",
       approval:"No change made. Run Auron Actions in Scriptable within two minutes to review the request."})[e.message]||
       "I couldn’t access that data. Check your iPhone permissions and try while unlocked.";
   }
-  if(direct&&output)await select("Auron Actions",output,["Done"]);
+  if((shared||direct)&&output)await select("Auron Actions",output,["Done"]);
   return output||"Cancelled.";
 }
 let auronResult;

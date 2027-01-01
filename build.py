@@ -109,12 +109,16 @@ function speak(text,btn,question=""){
     app+='const shortcutBytes='+compact(base64.b64encode(helper.encode()).decode())+';\n'
     app+='const actionBytes='+compact(base64.b64encode(action_script()).decode())+';\n'
     app+=(R/'iphone-actions.js').read_text()+'\n'
+    app+=(R/'app-skills.js').read_text()+'\n'
     app+='\n'.join((R/path).read_text() for path in ('orb-tasks.js','orb-voice.js','spoken-request.js','speech-engine.js','speech-input.js','speech-output.js','wake.js','orb-assistant.js','orb-sources.js','orb-web.js','orb-study.js','study-graph.js','study-cycle.js','study-device.js','operation-lab.js','method-lab.js','method-answers.js','method-device.js','public-study.js','orb-ui.js'))
     app+='\nconst replyVoice=makeReplyVoice(window,offlineButlerPack,audioDevice,toast);\n'
     replace('initData();initDomain();Orb.init();setupSync();',app+'\ninitData();initDomain();Orbit.init();Orb.init();setupSync();')
     return script
 def action_script():
-    script=(R/'iphone-actions.js').read_text()+'\n'+(R/'scriptable-actions.js').read_text()
+    script=(R/'iphone-actions.js').read_text()+'\n'+(R/'app-skills.js').read_text()+'\n'
+    adapter=(R/'scriptable-actions.js').read_text()
+    assert adapter.count('/* APP_SKILLS */')==1
+    script+=adapter.replace('/* APP_SKILLS */',(R/'scriptable-skills.js').read_text())
     assert not re.search(r'\b(fetch|Request|WebView|require|importModule|FileManager|localStorage|eval|Function|Safari|XMLHttpRequest)\b|https?://',script)
     return script.encode()
 

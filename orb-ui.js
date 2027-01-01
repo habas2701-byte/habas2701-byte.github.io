@@ -322,6 +322,16 @@ const Orbit=(()=>{
       input.value="";wakeGuide("actions");return true;
     }
     const phone=PhoneActions.parse(q);
+    const app=!phone&&AppSkills.parse(q);
+    if(app){
+      if(app.type==="help"){
+        talkReply(q,{subject:"iPhone",answer:"Include the text after your command. Try “smart task, buy apples”.",pause:true},spoken);
+        return true;
+      }
+      const needsPicker=["photo","share","mail","message","export","organize"].includes(app.type);
+      talkReply(q,{subject:"iPhone",answer:needsPicker?"Review on your iPhone. You choose the app, file or recipient.":"Use your Auron Actions shortcut. It checks permitted sources on the phone and asks before saving.",phoneRequest:q,pause:true},spoken);
+      return true;
+    }
     if(phone&&phone.kind!=="remind"){
       talkReply(q,{subject:"iPhone",answer:phone.kind==="bridge"?"This needs the optional action in Shortcuts. Check setup before running.":"Run this on your iPhone with Auron Actions. Changes need your confirmation.",phoneRequest:q,pause:true},spoken);
       return true;
@@ -916,7 +926,22 @@ const Orbit=(()=>{
         "Pick your calendars and list. Start read-only with times and counts. Your timetable must already appear in Calendar.",
         "Run it again and choose Try a command. Ask “next class”.");
       hint("Keep your original Auron script. To update this companion, replace its code here using Copy companion.");
-      actions(["Next","actionShortcut"],["Back","choose"]);
+      actions(["App learning","appLearning"],["Next","actionShortcut"],["Back","choose"]);
+    }else if(step==="appLearning"){
+      title("One shortcut for your apps");
+      p("Already using Auron Actions? Replace its script with Copy companion. Keep your existing Shortcut.");
+      steps("Run the script in Scriptable → App learning. Choose live examples or remember verified choices. All lists includes future and shared lists.",
+        "Say “discover apps” or “smart briefing”. Try “calendar work tomorrow” or “read list groceries”. Calendar scope follows Change access.",
+        "With Allow proposals on, say “smart task, buy apples”. Check the list and tap Save. To correct a match, choose Change list.");
+      hint("Change access resets App learning. Choose it again afterwards. No extra Shortcut per list or app.");
+      actions(["Share & draft","appSharing"],["Next","actionShortcut"],["Back","actions"]);
+    }else if(step==="appSharing"){
+      title("Choose the destination");
+      p("Say “handle this” followed by text. With picker learning on, Auron ranks choices by how you use similar text. “Share text” and “share a photo” go to the iPhone share sheet.");
+      p("“Draft an email”, “draft a message” and “save a text file” take your words into a composer or file picker. Choose recipients and confirm there.");
+      p("To bring text in, enable Text under Share Sheet Inputs in this script’s settings. Share selected text to Scriptable → Auron Actions. Pick how to use it.");
+      hint("These steps need an unlocked screen. If a picker won’t appear, try the command in Scriptable. Auron cannot see private app screens or verify delivery.");
+      actions(["Back","appLearning"],["Shortcut setup","actionShortcut"]);
     }else if(step==="actionShortcut"){
       title("Create Auron Actions");
       p("In Apple Shortcuts, create a shortcut named Auron Actions. Add these steps in order.");

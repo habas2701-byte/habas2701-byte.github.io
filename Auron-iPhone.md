@@ -2,6 +2,28 @@
 
 Start with **“What’s my first class tomorrow?”** If your school timetable is already in Apple Calendar, the free companion can answer without opening the orb or Calendar. If your school uses a separate app, first add its official calendar subscription to your iPhone if available. Auron sees the latest copy on the phone. School feeds can lag behind the source.
 
+## Already have Auron Actions?
+
+Keep your existing Apple Shortcut. On your iPhone, open [iPhone actions](https://habas2701-byte.github.io/#iphone-actions), tap **Copy companion**, replace the contents of **Auron Actions** in Scriptable and run it. Existing permissions stay as they were. If you want to add tasks, choose **Change access** and allow proposals first. Changing access resets the learning choices.
+
+Run the script again → **App learning**. Choose **All lists · use live examples only** for automatic matching without saved vocabulary. **All lists · also remember verified choices** remembers corrections after you save a task. Both choices include shared and future lists. **Original list · learn picker choices only** lets the action menu adapt without giving access to other lists. **Original list only · forget learning** clears these preferences and learned associations.
+
+| Say to your one Shortcut | What happens |
+| --- | --- |
+| Discover apps | Count the calendars and reminder lists within scope. The option to speak titles also reveals source names. iOS does not provide an inventory of installed apps here. |
+| Smart briefing | Hear today's next timed event, due tasks and whether a deadline falls inside that event. A fixed automation can pass these words instead of morning briefing. |
+| Calendar work tomorrow · Read list groceries | Use a connected source by name. Substitute the name of your own calendar or list. |
+| Smart task, buy apples | Compare the words with open tasks and writable list names. If uncertain, ask you to choose. Auron checks the destination again after you tap Save. The task has no due time. |
+| Add apples to the groceries list | Direct an undated task to a named list. The original list also works without broader discovery. |
+| Handle this, hello Alex | Pick a destination. With learning on, the menu ranks actions based on previous choices for greetings, lists, links and other text. |
+| Share text, new idea · Share a photo | Pick a compatible app in the system share sheet. You choose the photo and destination. |
+| Draft a message, I’m on my way · Draft an email, please check the order | Review an editable draft with no recipient set. Choose a recipient and send it yourself. |
+| Save a text file, order samples next week | Choose a destination with the Files picker. |
+
+**From other apps** enable Text under Share Sheet Inputs in the Scriptable script settings. Select up to 240 characters in an app, tap Share and choose Scriptable → Auron Actions. Pick how to use the selection. Shared text is content and cannot issue commands. Auron normalizes whitespace. For text you want to preserve exactly, use your original app.
+
+**Learning and access** work locally. For smart sorting, live examples come from open tasks on uniquely named writable lists. With memory enabled, Scriptable’s Keychain retains up to 48 task words with their list associations. Picker learning counts choices by format even if you later cancel in the destination. It does not record proof of delivery. The picker may need you to unlock the phone or run **Try a command** in Scriptable. Auron cannot silently operate arbitrary screens, read private chats, or install new app permissions. The apps you choose can use their own accounts and networks.
+
 ## Install once
 
 1. Open [iPhone actions](https://habas2701-byte.github.io/#iphone-actions) on your iPhone and tap **Copy companion**. If an older version of the orb opens, leave it idle online, reopen it and type **iPhone actions**.
