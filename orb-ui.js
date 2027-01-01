@@ -25,6 +25,7 @@ const Orbit=(()=>{
     catch{toast("Voice settings will last until you close Auron.");}
   }
   function clearVoice(){
+    transfer322.clear();
     background?.clear();
     methods.clear();
     study.clear();
@@ -38,8 +39,14 @@ const Orbit=(()=>{
   const dialogue=makeDialogue();
   const evolution=evolutionDevice(()=>persistent?localStorage:null);
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
+  const transfer322=transferDevice322(()=>persistent?localStorage:null);
+  function transferPanel(example=false){
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Transfer lab");
+    transferBranch322(body,transfer322,persistent&&!study.status().paused,transferPanel,example);
+  }
   function learnPanel(goal){
-    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab · 3.21");
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab · 3.22");
+    button(body,"Transfer lab",()=>transferPanel(),"flow-link");
     const enabled=persistent&&!study.status().paused;
     if(enabled&&goal==="train"){
       try{learner318.advance(crypto.getRandomValues(new Uint32Array(1))[0],true);goal="latest";}
@@ -356,6 +363,19 @@ const Orbit=(()=>{
       talkReply(q,support,spoken);return true;
     }
     const learn=request.toLowerCase().replace(/[.!?]+$/,"");
+    if(/^(?:transfer lab|transfer skills|learn from a table|transfer demo|try a quote)$/.test(learn)){
+      transferPanel(/demo|quote/.test(learn));return true;
+    }
+    const skill=learn.match(/^use skill (.{1,31}?) with (.+)$/);
+    if(skill){
+      const values=skill[2].split(/\s*(?:,|\band\b)\s*/).map(s=>spoken?wording.clean(s):s);
+      let r;
+      try{
+        r=values.every(v=>/^[+-]?\d+(?:\.\d+)?$/.test(v))?transfer322.use(skill[1],values.map(Number)):
+          {answer:"Separate numbers with commas or the word and."};
+      }catch{r={answer:"I couldn’t verify that skill. Open Transfer lab."};}
+      talkReply(q,{subject:"Transfer lab",...r},spoken);return true;
+    }
     if(/^(?:learning lab|autodidact|intelligence lab|procedure lab|leerlaboratorium|show your learned procedures)$/.test(learn)){
       learnPanel();return true;
     }
@@ -476,6 +496,7 @@ const Orbit=(()=>{
       catch{skills.push({ok:false,reason:"Could not replay this table."});}
     }
     add(body,"h2","Learn from examples");
+    button(body,"Transfer lab",()=>transferPanel(),"flow-link");
     button(body,"Learning lab",()=>learnPanel(),"flow-link");
     evolutionBranch(body,evolution,!study.status().paused,skillPanel).open=expand===true;
     if(practiceRound){
@@ -1734,6 +1755,8 @@ const Orbit=(()=>{
       if(document.hidden)methods.cancel();
       else if(!study.status().paused){
         void methods.run();practiceSkills();
+        if(persistent)try{transfer322.practice(crypto.getRandomValues(new Uint32Array(1))[0]);}
+        catch{toast("Measurement paused. Check Transfer lab.");}
         if(persistent)try{learner318.advance(crypto.getRandomValues(new Uint32Array(1))[0]);}
         catch{toast("Local experiment paused. Open Learning lab to check your archive.");}
       }
