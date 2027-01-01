@@ -168,5 +168,5 @@ const Cognition317=(()=>{
     return {correct,rule:skill.rule||skill.reason,tried:skill.tried,width:model.width,success:maxError<=.05,
       error:Number.isFinite(maxError)?maxError:null,reason:model.reason||"",table:correct===32?table:null};
   }
-  return {learn,discover,practice,prior};
+  return {learn,discover,practice,prior,symbolic};
 })();

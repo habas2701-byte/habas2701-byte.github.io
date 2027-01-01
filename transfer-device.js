@@ -14,7 +14,7 @@ function measure322(name){
     return path.getTotalLength();
   };
 }
-function transferDevice322(storage,clock=Date.now,teacher=measure322){
+function transferDevice322(storage,clock=Date.now,teacher=measure322,symbolic=null){
   const key="auron.transfer.322",T=Transfer322,kinds=["triangle","fold","frame","diagonal"];
   const label=s=>typeof s==="string"&&/^[\p{L}][\p{L}\d _.-]{0,30}$/u.test(s);
   function open(token=storage()?.getItem(key)||""){
@@ -30,7 +30,7 @@ function transferDevice322(storage,clock=Date.now,teacher=measure322){
          auto&&(fields.length!==2||rows.length!==42||parents.length))throw Error("Invalid saved skill.");
       const prior=skills.filter(s=>parents.includes(s.name));
       if(prior.length!==parents.length)throw Error("A prerequisite is missing.");
-      const model=T.study(rows,fields.length,prior,auto?32:undefined);
+      const model=T.study(rows,fields.length,prior,auto?32:undefined,auto?null:symbolic);
       if(!model.ok||model.ruleFor(fields)!==rule||model.parents.length!==parents.length)throw Error("A saved rule could not be verified.");
       skills.push({...model,name,fields,rule,auto});
     }
@@ -72,7 +72,7 @@ function transferDevice322(storage,clock=Date.now,teacher=measure322){
   }
   function solve(text){
     const task=T.parse(text),{skills,token}=open();
-    const m=T.study(task.rows,task.n,skills);
+    const m=T.study(task.rows,task.n,skills,undefined,symbolic);
     if(!m.ok)throw Error(m.reason);
     const answers=task.pending.map(({line,x})=>({line,value:m.predict(x),outside:m.outside(x)}));
     return {task,token,m,rule:m.ruleFor(task.fields),answers,parents:m.parents};

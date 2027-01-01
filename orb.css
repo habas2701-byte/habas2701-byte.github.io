@@ -191,3 +191,33 @@
 .flow-body .skill-data{display:block;width:100%;min-height:44px;background:#0b0f18;color:#eef3ff;border:1px solid #53627a;border-radius:12px;padding:10px 12px;font:16px/1.35 ui-monospace,monospace;margin:8px 0;box-sizing:border-box;user-select:text;-webkit-user-select:text}
 .flow-body textarea.skill-data{resize:vertical;max-height:32dvh}
 .flow-body .skill-data:focus{outline:2px solid #afc5ef;outline-offset:1px}
+/* Keep advanced tools inside the same animated branch as quick replies. */
+#home.flow.tool-active .flow-body{max-width:575px;text-align:left}
+#home.flow.finding .flow-body{max-width:425px}
+#home .flow-body #workspace{position:static;inset:auto;overflow:visible;width:100%;height:auto;max-height:none;min-height:0;padding:0;transform:none;opacity:1;pointer-events:auto}
+#home .flow-body #workspace .trail{display:none}
+#home .flow-body #view{max-width:100%;overflow-wrap:anywhere}
+#home .flow-body #view h1{font-size:clamp(1.38rem,2vw,1.8rem);letter-spacing:-.03em}
+#home .flow-body #view p{font-size:1rem}
+#home .flow-body #view :is(input,textarea,select){min-width:0;max-width:100%;font-size:1rem}
+#home .flow-body #view label{max-width:100%}
+#home .flow-body #view :is(.row,.fields,.card,.stat,.stack){min-width:0}
+#home .flow-body #view button{white-space:normal;overflow-wrap:anywhere}
+#home .flow-body .skill-search{display:block;width:100%;font-size:1rem;min-height:46px;padding:8px 15px;border-radius:22px;border:1px solid #49546a;background:#0a0d14;color:#eaf1ff;margin:15px 0 6px}
+#home .flow-body .tool-choice{display:flex;width:100%;text-align:left;justify-content:space-between;align-items:center;padding:11px 3px;gap:14px;min-height:52px;color:#e2ebff;border-radius:0;background:transparent;border:none;border-bottom:1px solid #ffffff1a}
+#home .flow-body .tool-choice strong{font-weight:500;display:block;font-size:1.04rem}
+#home .flow-body .tool-choice small{font-weight:400;font-size:.86rem;color:#aab7ca;display:block;margin-top:3px}
+#home .flow-body .tool-choice :is(strong,small){text-align:left;letter-spacing:normal}
+#home .flow-body .tool-choice svg{width:17px;height:17px;color:#a0aec8;flex:none}
+#home .flow-body .tool-choice:hover strong{color:white;text-shadow:0 0 10px #a3bffc77}
+#home .flow-body .tool-choice:focus-visible{outline-offset:-2px}
+#home .flow-body .tool-matches .flow-actions{margin-top:12px}
+#home .flow-body .tool-matches .flow-actions button{background:transparent;color:#c3d1ea}
+#home.flow #shortcuts #index{max-width:none;width:100%;border-radius:16px}
+#home.flow #shortcuts #settings{max-width:none;width:100%;border-radius:16px}
+@media(max-width:820px) and (orientation:portrait){
+  #home.flow.tool-active .flow-body{max-width:480px}
+  #home.flow.tool-active .flow-topic{text-align:center}
+  #home.flow.tool-active #view .choices32{grid-template-columns:1fr}
+  #home.flow.finding.typing,#home.flow.tool-active.typing{--axis:10%;--diam:min(18vw,16%);--thread:15px}
+}

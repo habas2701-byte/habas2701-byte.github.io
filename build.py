@@ -69,6 +69,21 @@ def orb_upgrade(script,pack,helper,butler):
         if script.count(before)!=1:
             raise ValueError('Check orb integration at '+before[:68])
         script=script.replace(before,after,1)
+    # Strip the historical directories at the verified source boundary.
+    # Keep every tool handler and its existing data and approval checks.
+    for start,end,name in [('function guide(){','const actions={war:', 'guide'),
+                           ('function domain(){','function powerCommand(q){','domain')]:
+        begin=script.index(start)
+        replace(script[begin:script.index(end,begin)],'function '+name+'(){Orbit.find();}\n')
+    begin=script.index('  button(view,"Auron 3.16 · Cognitive Reconstruction"',script.index('function home24(){'))
+    replace(script[begin:script.index('  const tiles=grid(view,"powers set24");',begin)],'')
+    replace('reviewJob?.abort();rest(false);workspace.hidden=false;home.classList.add("focused");',
+            'reviewJob?.abort();rest(false);Orbit.mount();')
+    replace('e.target===input||e.key===" "', 'e.target===input||e.target.closest?.("input,textarea,select,button:not(#orb),[contenteditable]")||e.key===" "')
+    replace('add(x,"h2","Auron 3.16");','add(x,"h2","Auron "+document.querySelector(\'meta[name="auron-version"]\').content);')
+    replace('Offline speech uses your own sound patterns and a rule-based voice.','Manage offline listening and playback under Voice.')
+    script=script.replace('"Command guide"','"Find a skill"').replace('"All abilities"','"Find a skill"')
+    script=script.replace('"Back to 3.16"','"Back to reasoning"').replace('"Open 3.16"','"Open reasoning"')
     replace('function train(command,samples,bank=[],modern=true){','function train(command,samples,bank=[],modern=true,labels=Echo.labels){')
     replace('localStorage.removeItem(voiceKey);','Orbit.clearVoice();localStorage.removeItem(voiceKey);')
     replace('function rest(on){','function rest(on){\n  Orbit.reset(on);')
@@ -108,6 +123,7 @@ function speak(text,btn,question=""){
     app+='const offlineButlerPack='+compact(butler)+';\n'
     app+='const shortcutBytes='+compact(base64.b64encode(helper.encode()).decode())+';\n'
     app+='const actionBytes='+compact(base64.b64encode(action_script()).decode())+';\n'
+    app+=(R/'ultimate324.js').read_text()+'\n'
     app+=(R/'iphone-actions.js').read_text()+'\n'
     app+=(R/'app-skills.js').read_text()+'\n'
     app+='\n'.join((R/path).read_text() for path in ('demonstrations323.js','example-engine323.js','example-dialogue323.js','example-ui323.js'))+'\n'
@@ -139,8 +155,9 @@ def package(project,version,expected):
     assert sri(script.encode()) in head and 'Auron '+version in script
     # The existing workflow pins the original standalone engine separately.
     engine_version=version
-    version='3.23'
-    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Examples</title>')
+    version='3.24'
+    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Ultimate</title>')
+    head=head.replace('Command guide','Find a skill').replace('All abilities','Find a skill')
     files={}
     def asset(name,body,defer=True):
         data=body.encode()

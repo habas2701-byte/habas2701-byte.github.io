@@ -1,5 +1,5 @@
 /* One temporary branch of the orb. Learned values remain plain text. */
-function learningBranch318(body,device,enabled,reopen,goal){
+function learningBranch318(body,device,enabled,reopen,goal,draftText=""){
   const buttonAt=(el,title,run)=>button(el,title,()=>{try{run();}catch(e){toast(e.message);}},"flow-link");
   const section=(title,opened=false)=>{
     const d=add(body,"details","","flow-evidence");
@@ -68,7 +68,7 @@ function learningBranch318(body,device,enabled,reopen,goal){
     dirty();name.value="label";
     text.value="Inventory naming examples\nLake-4 → LAKE/004\ngreen-32 → GREEN/032\nRuBy-501 → RUBY/501\nnorth-67 → NORTH/067\nReed-6 → REED/006\nCOast-19 → COAST/019\nblue-9 → BLUE/009\nOlive-41 → OLIVE/041";
   });
-  buttonAt(actions,"Check guide",()=>{
+  function checkGuide(){
     dirty();
     try{
       const draft=device.candidate(Induction318.parse(text.value)),m=draft.model;
@@ -83,7 +83,9 @@ function learningBranch318(body,device,enabled,reopen,goal){
         }
       });
     }catch(e){add(area,"p",e.message);}
-  });
+  }
+  buttonAt(actions,"Check guide",checkGuide);
+  if(draftText){text.value=draftText;checkGuide();guide.scrollIntoView({block:"start"});}
   const challenge=section("Reasoning simulator",goal==="plan");
   if(data.machine){
     const {n}=data.machine;

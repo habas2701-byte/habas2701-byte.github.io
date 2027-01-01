@@ -40,18 +40,18 @@ const Orbit=(()=>{
   const dialogue=makeDialogue();
   const evolution=evolutionDevice(()=>persistent?localStorage:null);
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
-  const transfer322=transferDevice322(()=>persistent?localStorage:null);
+  const transfer322=transferDevice322(()=>persistent?localStorage:null,Date.now,measure322,Cognition317.symbolic);
   const tutor323=exampleTutor323(()=>persistent?localStorage:null,wording.clean);
-  function examplesPanel(){
+  function examplesPanel(draft=""){
     tutor323.reset();stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Examples");
-    examplesBranch323(body,tutor323,persistent&&!study.status().paused,examplesPanel,talkReply);
+    examplesBranch323(body,tutor323,persistent&&!study.status().paused,examplesPanel,talkReply,draft);
   }
-  function transferPanel(example=false){
+  function transferPanel(example=false,draft=""){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Transfer lab");
-    transferBranch322(body,transfer322,persistent&&!study.status().paused,transferPanel,example);
+    transferBranch322(body,transfer322,persistent&&!study.status().paused,transferPanel,example,draft);
   }
-  function learnPanel(goal){
-    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab · 3.23");
+  function learnPanel(goal,draft=""){
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab");
     button(body,"Examples",examplesPanel,"flow-link");
     button(body,"Transfer lab",()=>transferPanel(),"flow-link");
     const enabled=persistent&&!study.status().paused;
@@ -59,17 +59,17 @@ const Orbit=(()=>{
       try{learner318.advance(crypto.getRandomValues(new Uint32Array(1))[0],true);goal="latest";}
       catch{toast("I couldn’t save this round. Check storage before retrying.");}
     }
-    learningBranch318(body,learner318,enabled,learnPanel,goal);
+    learningBranch318(body,learner318,enabled,learnPanel,goal,draft);
   }
   const venture=ventureDevice(()=>persistent?localStorage:null,()=>date());
-  function venturePanel(){
+  function venturePanel(draft=""){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Business lab");
     ventureBranch(body,venture,venturePanel,term=>{
       if(!term||!OrbWeb.permitted(term)||!webOn()){toast("Use a public topic and enable web search.");return;}
       const q="deep research "+term,request=OrbWeb.request(q);
       if(!request){toast("Try a shorter public topic.");return;}
       webReply(q,false,{...request,market:true},true);
-    });
+    },typeof draft==="string"?draft:"");
   }
   function rememberTurn(question,answer){
     recent.push({question:question.slice(0,200),answer:answer.slice(0,300)});
@@ -78,6 +78,11 @@ const Orbit=(()=>{
   let more,branch,body,line,cueTimer,closeTask=null,lastSale=null,lastRequest="",continuing=false;
   const clearTopic=()=>{
     clearTimeout(cueTimer);closeTask?.();closeTask=null;
+    if(body.contains(workspace)){
+      workspace.hidden=true;home.append(workspace);
+      label(orb,document.body.classList.contains("idle")?"Open Auron controls":"Hide Auron controls");
+    }
+    home.classList.remove("tool-active","finding");
     home.classList.remove("flow-open","flow-setup","flow-hear","flow-cue","wake-guide");
     branch.hidden=true;body.replaceChildren();
   };
@@ -143,6 +148,16 @@ const Orbit=(()=>{
     const fresh=line.cloneNode(true);line.replaceWith(fresh);line=fresh;
     return topic;
   }
+  // Park the original form intact between turns. Keeping its DOM nodes
+  // preserves file controls, validation and the conversation's Details view.
+  function mount(){
+    input.value="";input.blur();buttons();
+    panel("flow-setup","Auron");
+    home.classList.add("tool-active");
+    body.append(workspace);workspace.hidden=false;
+    label(orb,"Collapse this branch");
+    body.scrollTop=0;
+  }
   function issue(error){
     if(document.hidden)return;
     panel("flow-open","Voice");
@@ -206,6 +221,7 @@ const Orbit=(()=>{
     const next=grid(body,"flow-actions");
     const text=r.title+". "+r.text;
     const play=label(button(next,"",()=>say(text,play,false,q),"flow-speak","sound"),"Read aloud");
+    if(r.sale)button(next,"Review offer",()=>submit("review this offer"),"flow-link");
     if(r.link){
       const [name,open]=actions[r.link];
       if(r.steps?.length&&["launch","plan"].includes(r.link)){
@@ -249,7 +265,7 @@ const Orbit=(()=>{
     const bar=grid(body,"flow-actions");
     const play=label(button(bar,"",()=>say(reply.answer,play,false,q),"flow-speak","sound"),"Read aloud");
     button(bar,"Details",()=>{
-      stopAudio();reset();home.classList.add("focused");workspace.hidden=false;
+      stopAudio();reset();mount();
       label(orb,"Collapse this branch");workspace.scrollTop=0;
       view.querySelector("h1")?.focus({preventScroll:true});
     },"flow-link");
@@ -257,6 +273,7 @@ const Orbit=(()=>{
   function submit(raw){
     const q=raw.trim();if(!q)return;
     stopAudio();toggleMenu(false);
+    if(!workspace.hidden)clearTopic();
     directTurn=false;
     if(/^(?:just talk|hands[ -]?free|open mic)$/i.test(q)){input.value="";directSettings();return;}
     try{
@@ -363,6 +380,33 @@ const Orbit=(()=>{
   let needsTarget=false,watchStep=null;
   function assisted(q,spoken=false){
     const request=q.trim().replace(/^(?:hey )?(?:auron|aaron)[, ]+/i,"");
+    const shortcut=request.toLowerCase().replace(/[.!?]+$/,"");
+    if(/^(?:(?:open|show|show me) (?:the )?)?(?:guide|command guide|commands|help|abilities|all abilities|domain expansion|explore subjects|what can you do|find a skill|find tools|skills)$/.test(shortcut)){
+      find();return true;
+    }
+    const lookup=shortcut.match(/^(?:find (?:a )?(?:skill|tool)(?: for)?|search skills(?: for)?) (.+)$/);
+    if(lookup){find(lookup[1]);return true;}
+    if(/^(teach a skill|teach you a skill|learn from my examples|learn from my data|learn this|teach auron)$/.test(shortcut)){
+      teach();return true;
+    }
+    if(/^(review this offer|stress test (?:it|this offer)|check this offer|review this estimate)$/.test(shortcut)){
+      const r=lastSale?Ultimate324.review(lastSale,tutor323):
+        {subject:"Offer review",answer:"Give me an estimate first. Try “Sell 40 at €25, cost €10, fixed €100”.",privateTurn:true};
+      talkReply(q,r,spoken);return true;
+    }
+    if(lastSale){
+      const revised=Ultimate324.revise(lastSale,shortcut);
+      if(revised){
+        const answer=Ultimate324.review(revised,tutor323);
+        lastSale=revised;
+        talkReply(q,answer,spoken);return true;
+      }
+    }
+    if(lastSale&&/^(?:(?:and|what about|what is|what's|show) )?(?:(?:my|the|its) )?(?:gross margin|margin|markup)$/.test(shortcut)){
+      const kind=shortcut.endsWith("markup")?"Markup":"Gross margin";
+      const r=tutor323.turn(kind+" price "+lastSale.price/100+" cost "+lastSale.cost/100);
+      if(r){tutor323.reset();talkReply(q,{...r,scenario:lastSale},spoken);return true;}
+    }
     if(/^(?:examples|worked examples|learn by example|teach by example|example lab)[.!?]*$/i.test(request)){
       examplesPanel();return true;
     }
@@ -1100,6 +1144,7 @@ const Orbit=(()=>{
       },"flow-link");
     }
     extras(r,bar);
+    if(r.scenario&&r.subject!=="Offer review")button(bar,"Review offer",()=>submit("review this offer"),"flow-link");
     // Keep private replies out of task recaps, share targets and web context.
     if(r.privateTurn&&r.mode){
       const option=(en,nl)=>button(bar,r.nl?nl:en,()=>{
@@ -1670,11 +1715,102 @@ const Orbit=(()=>{
     picker.onchange=()=>training(picker.value);
     closeTask=()=>{samples=[];};
   }
-  function explore(){
-    stopAudio();clearTopic();toggleMenu(false);
-    home.classList.add("exploring");map.hidden=false;drawBranches("");
-    requestAnimationFrame(connectBranches);
+  function begin(topic){
+    stopForAction();stopResearch();reviewJob?.abort();
+    if(document.body.classList.contains("idle"))rest(false);
+    input.value="";input.blur();buttons();panel("flow-setup",topic);
+    home.classList.add("finding");
   }
+  function choose(parent,title,note,fn){
+    const b=button(parent,"",fn,"tool-choice");
+    b.setAttribute("aria-label",title);
+    const text=add(b,"span");
+    add(text,"strong",title);add(text,"small",note);b.append(icon("next"));
+  }
+  function teach(){
+    begin("Learning");
+    add(body,"h2","Show me an example");
+    const area=add(body,"textarea","","skill-data");
+    area.rows=5;area.maxLength=80000;area.placeholder="Paste worked questions, a table or input → output pairs";
+    area.setAttribute("aria-label","Examples or table");area.spellcheck=false;area.autocomplete="off";
+    const hint=add(body,"small","I’ll choose a tool locally. Saving requires your approval.");
+    hint.setAttribute("role","status");
+    const next=button(grid(body,"flow-actions"),"Continue",()=>{
+      const text=area.value.trim(),kind=Ultimate324.kind(text);
+      if(kind==="weekly")venturePanel(text);
+      else if(kind==="table")transferPanel(false,text);
+      else if(kind==="procedure")learnPanel("guide",text);
+      else if(kind==="questions"&&text.length<=6000)examplesPanel(text);
+      else hint.textContent="Use a table with a header, or 8 worked examples separated by arrows. Keep questions under 6,000 characters.";
+    });
+    area.oninput=()=>{
+      const name=({weekly:"Review weekly figures",procedure:"Check text procedure",questions:"Check worked questions",table:"Check numeric table"})[Ultimate324.kind(area.value)];
+      next.textContent=name||"Continue";
+    };
+    button(next.parentElement,"Try a sample",()=>examplesPanel(),"flow-link");
+  }
+  function voiceMenu(){
+    begin("Voice");
+    choose(body,"Just talk","Hands-free while Auron is open",directSettings);
+    choose(body,"Listening","Speech recognition and voice shortcuts",voiceOptions);
+    choose(body,"Voice & preview","Choose a voice and hear a sample",outputOptions);
+    choose(body,"Hey Auron","iPhone wake options",()=>wakeGuide());
+    const detail=add(body,"details","","flow-evidence");
+    add(detail,"summary","More voice controls");
+    choose(detail,"Voice shortcuts","Train a phrase on this device",()=>training());
+    choose(detail,"Advanced voice","Inspect saved voice commands",()=>voice());
+  }
+  let catalog;
+  function find(initial=""){
+    begin("Auron");
+    catalog??=catalog324([
+      ["Teach a skill","Choose a learner for my examples or data",teach],
+      ["Examples","Learn calculations from worked questions",()=>examplesPanel()],
+      ["Transfer lab","Learn a calculation from a numeric table",()=>transferPanel()],
+      ["Learning lab","Practice, guides and saved procedures",()=>learnPanel()],
+      ["Skill lab","Test saved calculations and transformations",()=>skillPanel()],
+      ["Reasoning lab","Review tested methods and evidence",()=>methodPanel()],
+      ["Independent study","See progress or pause practice",studyPanel],
+      ["Business lab","Analyze weekly performance and cash limits",()=>venturePanel()],
+      ["Review offer","Check profit, margin and a lower sales scenario",()=>submit("review this offer")],
+      ["Plan my day","Use saved priorities and available time",()=>submit("plan my day")],
+      ["Research","Search a public topic and compare sources",()=>promptFor("Deep research ")],
+      ["Web memory","Manage public searches and saved results",webSettings],
+      ["Conversation","Talk through a decision or a feeling",()=>promptFor("I’m torn between ")],
+      ["Voice","Hands-free listening, shortcuts and speech",voiceMenu],
+      ["iPhone actions","Set up app actions and approvals",()=>wakeGuide("actions")],
+      ["Settings and backup","Export or restore local records",settings],
+      ["Installation and updates","Check the installed release",devices]
+    ]);
+    add(body,"h2","What do you need?");
+    const query=add(body,"input","","skill-search");
+    query.type="search";query.placeholder="Find a skill or describe a task";
+    query.autocomplete="off";query.setAttribute("aria-label","Find a skill");
+    query.value=typeof initial==="string"?initial.slice(0,100):"";query.maxLength=100;
+    const results=add(body,"div","","tool-matches");
+    function render(page=0){
+      results.replaceChildren();
+      const q=query.value.trim();
+      const matches=q?catalog.search(q):["Review offer","Teach a skill","Research","Plan my day"].map(name=>catalog.search(name)[0]);
+      const start=page*4;
+      for(const row of matches.slice(start,start+4)){
+        if(matches.some(other=>other!==row&&row.name===other.name))choose(results,row.note,row.name,row.open);
+        else choose(results,row.name,row.note,row.open);
+      }
+      if(!matches.length)add(results,"p","Try one word like profit, study or voice.");
+      if(matches.length>4){
+        const nav=grid(results,"flow-actions");
+        if(page)button(nav,"Previous",()=>render(page-1),"flow-link");
+        if(start+4<matches.length)button(nav,"More matches",()=>render(page+1),"flow-link");
+      }
+      body.scrollTop=0;
+    }
+    query.oninput=()=>render();render();
+  }
+  function promptFor(prefix){
+    clearTopic();input.value=prefix;input.focus();editing();
+  }
+  function explore(){find();}
   function init(){
     Object.assign(paths,{more:"M5 12h.1M12 12h.1M19 12h.1",sound:"M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"});
     branch=add(home,"section","","flow-branch");branch.id="flow-branch";branch.hidden=true;
@@ -1689,22 +1825,15 @@ const Orbit=(()=>{
     more=label(button(form,"",()=>toggleMenu(controls.hidden),"icon","more"),"More options");
     more.id="flow-more";more.setAttribute("aria-controls","shortcuts");form.prepend(more);
     controls.hidden=true;
-    const guide=$("#guide");controls.append(guide);
-    const train=button(controls,"Voice shortcuts",()=>training(),"","mic");
-    controls.prepend(train);
-    controls.prepend(button(controls,"Voice settings",voiceOptions,"","sound"));
-    controls.prepend(button(controls,"Voice & preview",outputOptions,"","speak"));
-    controls.prepend(button(controls,"Hey Auron",()=>wakeGuide(),"","mic"));
-    controls.prepend(button(controls,"Just talk",directSettings,"","mic"));
-    controls.prepend(button(controls,"Ask Auron",()=>submit("assistant help"),"","paths"));
-    controls.prepend(button(controls,"Web memory",webSettings,"","paths"));
-    const topics=button(controls,"Explore subjects",explore,"","paths");
-    train.after(topics);
-    for(const [id,title] of [["index","All abilities"],["settings","Settings and backup"],["guide","Command guide"]]){
-      const el=$("#"+id);el.append(document.createTextNode(title));el.classList.remove("icon");
-    }
+    const guide=$("#guide");guide.remove();
+    const finder=$("#index");label(finder,"Find a skill");
+    finder.append(document.createTextNode("Find a skill"));controls.prepend(finder);
+    const voicesMenu=button(controls,"Voice",voiceMenu,"","sound");
+    finder.after(voicesMenu,button(controls,"Web memory",webSettings,"","paths"));
+    $("#settings").append(document.createTextNode("Settings and backup"));
     $("#local").append(document.createTextNode(" · Updates"));
-    button(controls,"Advanced voice",()=>voice(),"","speak");
+    label($("#local"),"Installation and updates");
+    label($("#domainLink"),"Find a skill");
     controls.addEventListener("click",e=>{if(e.target.closest("button"))toggleMenu(false);});
     document.addEventListener("pointerdown",e=>{
       if(!controls.hidden&&!controls.contains(e.target)&&!more.contains(e.target))toggleMenu(false);
@@ -1813,5 +1942,5 @@ const Orbit=(()=>{
     orb.setAttribute("aria-controls","flow-branch branches workspace");
     reset();buttons();
   }
-  return {open,reset,init,voices,clearVoice};
+  return {open,reset,init,voices,clearVoice,find,mount};
 })();

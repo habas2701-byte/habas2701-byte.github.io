@@ -35,7 +35,7 @@ function ventureDevice(store,today){
   }
   return {load,save,toggle,tick,clear:token=>commit(null,token)};
 }
-function ventureBranch(body,device,open,search){
+function ventureBranch(body,device,open,search,draft=""){
   const V=Venture317;
   let saved;
   try{saved=device.load();}catch{
@@ -92,19 +92,21 @@ function ventureBranch(body,device,open,search){
       }
     });
   }
-  if(saved.data)show(saved.data,true);
+  if(saved.data&&!draft)show(saved.data,true);
   else add(review,"p","Rank offers, review profit and prepare a small test. Keep your numbers on this device.");
   const edit=details(body,saved.data?"Update weekly figures":"Weekly figures");edit.open=!saved.data;
   add(edit,"small","Use the same currency, one row per offer each week. Enter gross sales, refunds, variable costs, advertising and allocated fixed costs separately. Enter 0 for an unknown comparable price.");
   const box=field(edit,"Weekly records",saved.data?.text||V.header+"\n","textarea");
   box.rows=5;box.maxLength=80000;box.spellcheck=false;
+  if(draft){box.value=draft;edit.open=true;}
   const inputs=details(edit,"Cash limits and currency");
+  if(draft)inputs.open=true;
   const unit=field(inputs,"Currency","","select");
   for(const name of ["EUR","USD","GBP"])add(unit,"option",name).value=name;
-  unit.value=saved.data?.currency||"EUR";
+  unit.value=draft?"EUR":saved.data?.currency||"EUR";
   const numbers={};
   for(const [k,label] of [["available","Available cash"],["reserve","Protected cash"],["limit","Maximum test spend"]]){
-    add(inputs,"small",label);numbers[k]=field(inputs,label,saved.data?.[k]||"0");numbers[k].inputMode="decimal";
+    add(inputs,"small",label);numbers[k]=field(inputs,label,draft?"0":saved.data?.[k]||"0");numbers[k].inputMode="decimal";
   }
   const bar=grid(edit,"flow-actions");
   const dirty=()=>{review.replaceChildren();if(saved.data)link(review,"Restore saved review",()=>open());};

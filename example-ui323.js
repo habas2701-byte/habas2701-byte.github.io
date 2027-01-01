@@ -1,4 +1,4 @@
-function examplesBranch323(body,tutor,enabled,reopen,talkReply){
+function examplesBranch323(body,tutor,enabled,reopen,talkReply,draft=""){
   const E=ExampleEngine323;
   const btn=(p,name,fn)=>button(p,name,()=>{try{fn();}catch(e){toast(e.message);}},"flow-link");
   add(body,"h2","Learn from examples");
@@ -49,6 +49,7 @@ function examplesBranch323(body,tutor,enabled,reopen,talkReply){
     query.value="12 trays of 6 plus 4 loose";check();
   });
   btn(bar,"Check lesson",check);
+  if(draft){text.value=draft;check();text.scrollIntoView({block:"start"});}
   if(initial)btn(bar,"Forget lesson",()=>{if(confirm("Forget this device’s personal lesson?")){tutor.clear();reopen();}});
   add(body,"small","One personal lesson stays in this browser after you save it. Start a request with “use lesson” followed by the new question. Review answers before acting.");
 }

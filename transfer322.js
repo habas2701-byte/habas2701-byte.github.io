@@ -83,7 +83,7 @@ const Transfer322=(()=>{
     }
     return list;
   }
-  function study(rows,n,skills=[],reserved=Math.ceil(rows.length/4)){
+  function study(rows,n,skills=[],reserved=Math.ceil(rows.length/4),symbolic=null){
     if(!Number.isInteger(n)||n<2||n>4)throw Error("Use two to four inputs.");
     check(rows,n,6);
     const used=rows.length-reserved;
@@ -91,6 +91,16 @@ const Transfer322=(()=>{
     const train=rows.slice(0,used);
     const programs=candidates(n,skills);
     const models=fit(programs,train);
+    // Try the older symbolic grammar only when no primary rule fits the
+    // training partition. Never let a failed validation select a new model.
+    let extra=null;
+    if(!models.length&&symbolic&&used>=6&&new Set(train.map(r=>r[n])).size>=4){
+      extra=symbolic(train.map(r=>r.slice(0,n)),train.map(r=>r[n]),Array.from({length:n},(_,i)=>"#"+i));
+      if(extra.run&&extra.count<=64){
+        models.push({cost:1,mask:(1<<n)-1,run:extra.run,
+          show:names=>extra.rule.replace(/#(\d+)/g,(_,i)=>names[+i])});
+      }
+    }
     if(!models.length)return {ok:false,reason:"No common calculation fits. Check for missing factors or rounded values."};
     // Keep ties, including explanations using different columns. Verification
     // can veto the whole proposal but cannot select a winning hypothesis.
@@ -110,7 +120,7 @@ const Transfer322=(()=>{
     const bounds=Array.from({length:n},(_,i)=>[Math.min(...train.map(r=>r[i])),Math.max(...train.map(r=>r[i]))]);
     const parents=[...new Set(best.map(m=>m.parent).filter(Boolean))];
     const depth=1+Math.max(0,...skills.filter(s=>parents.includes(s.name)).map(s=>s.depth||1));
-    return {ok:true,used,held:reserved,tried:programs.length,ties:best.length,predict,parents,depth,
+    return {ok:true,used,held:reserved,tried:programs.length+(extra?.tried||0),ties:extra?.count||best.length,predict,parents,depth,symbolic:!!extra,
       outside:x=>x.some((v,i)=>v<bounds[i][0]||v>bounds[i][1]),
       ruleFor:best[0].show,parent:best[0].parent};
   }

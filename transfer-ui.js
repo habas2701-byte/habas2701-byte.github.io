@@ -1,5 +1,5 @@
 /* One temporary branch. Automatic measurement uses generated inputs only. */
-function transferBranch322(body,device,enabled,reopen,example=false){
+function transferBranch322(body,device,enabled,reopen,example=false,draft=""){
   const T=Transfer322;
   const btn=(p,title,fn)=>button(p,title,()=>{try{fn();}catch(e){toast(e.message);}},"flow-link");
   const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
@@ -34,7 +34,7 @@ function transferBranch322(body,device,enabled,reopen,example=false){
         add(area,"p","Row "+row.line+" · "+task.target+" · "+(row.value===null?"No answer. Rules disagree or input out of range.":
           T.fmt(row.value)+(row.outside?" · outside fitting range":"")));
       }
-      add(area,"strong",m.parent?"Reused "+m.parent:"Learned from this table");
+      add(area,"strong",m.parent?"Reused "+m.parent:m.symbolic?"Found by extended formula search":"Learned from this table");
       add(area,"p",r.rule);
       add(area,"small",m.used+" fitting rows · "+m.held+" reserved checks passed. Inferred values can be wrong.");
       if(enabled)btn(area,"Save skill on device",()=>{
@@ -48,7 +48,8 @@ function transferBranch322(body,device,enabled,reopen,example=false){
     solve();
   };
   btn(bar,"Check table",solve);btn(bar,"Try a quote",demo);
-  if(example)demo();
+  if(draft){text.value=draft;solve();}
+  else if(example)demo();
   const details=add(body,"details","","flow-evidence");
   add(details,"summary",skills.length+" saved skills · "+d.round+" measurement rounds");
   add(details,"small",enabled?"I measure a new path or recheck an earlier rule every six hours while visible. Pause in Independent study.":"Automatic measurement and saving are paused.");
