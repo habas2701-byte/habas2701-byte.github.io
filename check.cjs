@@ -105,3 +105,4 @@ require("./transfer.test.cjs");
 require("./evolution317.test.cjs");
 require("./learning318.test.cjs");
 require("./conversation319.test.cjs");
+require("./research320.test.cjs");

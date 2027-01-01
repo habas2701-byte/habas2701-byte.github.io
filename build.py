@@ -113,7 +113,7 @@ function speak(text,btn,question=""){
     app+=(R/'skill-lab.js').read_text()+'\n'+(R/'dialogue.js').read_text()+'\n'
     app+='\n'.join((R/path).read_text() for path in ('cognition317.js','evolution-device.js','venture317.js','venture-device.js'))+'\n'
     app+='\n'.join((R/path).read_text() for path in ('induction318.js','exceptions318.js','practice318.js','reason318.js','autodidact318.js','learn-ui318.js'))+'\n'
-    app+='\n'.join((R/path).read_text() for path in ('orb-tasks.js','orb-voice.js','spoken-request.js','speech-engine.js','speech-input.js','speech-output.js','wake.js','orb-assistant.js','orb-sources.js','orb-web.js','orb-study.js','study-graph.js','study-cycle.js','study-device.js','operation-lab.js','method-lab.js','method-answers.js','method-device.js','public-study.js','orb-ui.js'))
+    app+='\n'.join((R/path).read_text() for path in ('orb-tasks.js','orb-voice.js','spoken-request.js','speech-engine.js','speech-input.js','speech-output.js','wake.js','orb-assistant.js','orb-sources.js','orb-web.js','orb-study.js','research320.js','study-graph.js','study-cycle.js','study-device.js','operation-lab.js','method-lab.js','method-answers.js','method-device.js','public-study.js','orb-ui.js'))
     app+='\nconst replyVoice=makeReplyVoice(window,offlineButlerPack,audioDevice,toast);\n'
     replace('initData();initDomain();Orb.init();setupSync();',app+'\ninitData();initDomain();Orbit.init();Orb.init();setupSync();')
     return script
@@ -137,8 +137,8 @@ def package(project,version,expected):
     assert sri(script.encode()) in head and 'Auron '+version in script
     # The existing workflow pins the original standalone engine separately.
     engine_version=version
-    version='3.19'
-    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · In Tune</title>')
+    version='3.20'
+    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Discovery</title>')
     files={}
     def asset(name,body,defer=True):
         data=body.encode()
@@ -196,7 +196,7 @@ function changedOnDisk(){return raw!==localStorage.getItem(key);}
     head=head.replace("script-src '"+sri(source.split('<script>',1)[1].rsplit('</script>',1)[0].encode())+"'", "script-src 'self'")
     assert "script-src 'self'" in head
     head=head.replace("script-src 'self';","script-src 'self' 'wasm-unsafe-eval';")
-    head=head.replace("connect-src 'self' ","connect-src 'self' https://www.wikidata.org/w/api.php https://api.mwmbl.org/search/ https://archive.org/advancedsearch.php https://hn.algolia.com/api/v1/search https://www.ebi.ac.uk/europepmc/webservices/rest/search ")
+    head=head.replace("connect-src 'self' ","connect-src 'self' https://www.wikidata.org/w/api.php https://nl.wikipedia.org/w/api.php https://openlibrary.org/search.json https://api.stackexchange.com/2.3/search/advanced https://api.crossref.org/works/ https://api.mwmbl.org/search/ https://archive.org/advancedsearch.php https://hn.algolia.com/api/v1/search https://www.ebi.ac.uk/europepmc/webservices/rest/search ")
     head=head.replace("<!--host-->",f'''<meta name="auron-method-worker" content="{lab_path}">
   <meta name="genesis-server" content="phone">
   <meta name="genesis-release" content="@@RELEASE@@">

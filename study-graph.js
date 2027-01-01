@@ -88,11 +88,16 @@ const StudyGraph=(()=>{
     if(leads.length&&data.step%7!==6)return leads[0];
     return {name:"Discover a new subject",reason:"Explore outside the current branch"};
   }
-  async function discover(data,signal,read,interest){
-    const lead=interest&&/^[1-9]\d{0,10}$/.test(interest)?{page:interest,reason:"Explore a recent public lookup"}:plan(data);
+  async function discover(data,signal,read,interest,explore=false){
+    const lead=explore?{reason:"Explore another field"}:interest&&/^[1-9]\d{0,10}$/.test(interest)?{page:interest,reason:"Explore a recent public lookup"}:plan(data);
     let id=lead.id;
     if(!id){
-      const params=lead.page?"pageids="+lead.page:"generator=links&titles=Business&gpllimit=100&gplnamespace=0";
+      // An open set of new pages as well as curated subject entrances. Only
+      // structured public IDs can be followed. No user-authored queries here.
+      const fields=["Economics","Technology","Science","Art","Geography","Sport","Engineering","History","Mathematics","Commerce","Astronomy"];
+      const params=lead.page?"pageids="+lead.page:explore&&data.step%2===1?
+        "generator=random&grnnamespace=0&grnlimit=30&grnfilterredir=nonredirects":
+        "generator=links&titles="+fields[data.step%fields.length]+"&gpllimit=100&gplnamespace=0";
       const r=await get(wiki+"action=query&"+params+"&prop=pageprops&ppprop=wikibase_item&format=json&formatversion=2&origin=*",signal,read);
       const pool=(r.query?.pages||[]).filter(p=>p.ns===0&&title(p.title)&&qid(p.pageprops?.wikibase_item)&&
         !data.recent.includes(p.pageprops.wikibase_item)&&!data.graph.some(n=>n.id===p.pageprops.wikibase_item));

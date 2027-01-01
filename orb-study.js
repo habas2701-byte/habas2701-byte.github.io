@@ -16,7 +16,8 @@ const AuronStudy=(()=>{
     const rows=[],domains=new Set(),texts=new Set();
     for(const row of data.rows.slice(0,14)){
       if(!row||typeof row.title!=="string"||typeof row.body!=="string"||typeof row.url!=="string"||
-        row.body.length<44||row.body.length>480||row.title.length>160||risky.test(row.title+" "+row.body))continue;
+        row.body.length<44||row.body.length>480||row.title.length>160||risky.test(row.title+" "+row.body)||
+        row.title===row.body||/^(?:Book listing|Publication year|Date unknown|Discussion on )/i.test(row.body))continue;
       let domain;
       try{
         const u=new URL(row.url);
@@ -25,6 +26,7 @@ const AuronStudy=(()=>{
       }catch{continue;}
       const text=features(row.body);
       if(text.length<5||domains.has(domain)||texts.has(text.join(" ")))continue;
+      if(rows.some(r=>text.filter(t=>r.text.includes(t)).length/Math.max(text.length,r.text.length)>.85))continue;
       domains.add(domain);texts.add(text.join(" "));
       rows.push({row,text});
     }

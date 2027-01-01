@@ -30,7 +30,8 @@ async function advance(data,read=fetchJSON,seed=crypto.randomBytes(4).readUInt32
   // user interests, arbitrary URLs or raw responses are ever published.
   let discovered=0;
   try{
-    const found=await StudyGraph.discover(cycle,AbortSignal.timeout(45000),read,"");
+    const signal=AbortSignal.timeout(45000);
+    const found=await StudyGraph.discover(cycle,signal,read,"");
     const date=new Date().toISOString().slice(0,10);
     const nodes=StudyGraph.clean(found.nodes.map(n=>({...n,date})));
     cycle=StudyCycle.attach({...cycle,recent:found.recent},nodes);
@@ -40,6 +41,16 @@ async function advance(data,read=fetchJSON,seed=crypto.randomBytes(4).readUInt32
     if(id)cycle.recent=[id,...cycle.recent].slice(0,18);
     console.warn("Public knowledge source unavailable. Previous facts retained.");
   }
+  // A separate public exploration pass keeps a dead end or a narrow field
+  // from monopolising the next round. No search terms or excerpts published.
+  try{
+    const scout=await StudyGraph.discover(cycle,AbortSignal.timeout(30000),read,"",true);
+    const date=new Date().toISOString().slice(0,10);
+    const nodes=StudyGraph.clean(scout.nodes.map(n=>({...n,date})));
+    const known=new Set(cycle.graph.map(n=>n.id));
+    cycle=StudyCycle.attach({...cycle,recent:scout.recent},nodes);
+    discovered+=nodes.filter(n=>!known.has(n.id)).length;
+  }catch{console.warn("Extra exploration unavailable. Retained existing knowledge.");}
   const results={};
   for(const kind of MethodLab.kinds){
     const {program,failure,lineage,replay}=next.results[kind];

@@ -29,9 +29,10 @@ const OrbWeb=(()=>{
     const birth=text.match(/^(?:when was (.+?) born|how old is (.+?)|(?:birth date|birthday) of (.+?))$/i);
     const why=text.match(/^(?:how (?:does|do) (.+?) work|why (?:does|do|is|are) (.+?)|how to (.+?)|explain (.+?)|what (causes .+?)|when did (.+?)|what (?:do you know|can you tell me) about (.+?))$/i);
     const base=OrbSources.question(text);
-    const term=search?.[1]||birth?.slice(1).find(Boolean)||why?.slice(1).find(Boolean)||base?.term;
+    const nl=text.match(/^(?:zoek informatie over|hoe werkt|wat weet je over|vertel me over|diep onderzoek naar|onderzoek naar) (.+)$/i);
+    const term=nl?.[1]||search?.[1]||birth?.slice(1).find(Boolean)||why?.slice(1).find(Boolean)||base?.term;
     if(!term||!permitted(term))return null;
-    return {term,broad:!!search||!!why,deep:/^deep research /i.test(text),person:!!birth||!!base?.person,direct:!!(search||birth||base?.direct||why),
+    return {term,broad:!!search||!!why||!!nl,deep:/^(?:deep research|diep onderzoek naar) /i.test(text),dutch:!!nl||/^(?:wie|wat|onderzoek) /i.test(text),person:!!birth||!!base?.person,direct:!!(search||birth||base?.direct||why||nl),
       fact:birth?(/^how old/i.test(text)?"age":"birth"):""};
   }
   function urlFor(value){
@@ -102,6 +103,7 @@ const OrbWeb=(()=>{
     const {term,person,broad}=req;
     if(!permitted(term))throw Error("Not a public topic");
     signal.throwIfAborted();
+    if(req.extended&&(broad||req.dutch))return Research320.collect(req,signal,read);
     const q=encodeURIComponent(term),failed=[],jobs=[];
     const job=(name,work)=>jobs.push(work().catch(()=>{failed.push(name);return [];}));
     let wiki;
@@ -199,8 +201,8 @@ const OrbWeb=(()=>{
     let copies=0;
     for(const [i,row] of data.rows.entries()){
       if(!urlFor(row.url)||!row.body||row.body===row.title||boilerplate.test(row.body)||
-        /^(?:publication year|date unknown|discussion on hacker news)/i.test(row.body))continue;
-      const domain=Lab.origin(row.url);
+        /^(?:publication year|date unknown|discussion on |book listing)/i.test(row.body))continue;
+      const domain=Lab.origin(row.url).replace(/^(?:[a-z-]+\.)?wikipedia\.org$/,"wikipedia.org");
       const parts=clean(row.body,480).split(/(?<=[.!?])\s+/).filter(t=>t.length>=24)
         .map(t=>{const words=tokens(t);return {t,words,score:query.filter(k=>words.includes(k)).length};})
         .sort((a,b)=>b.score-a.score);
@@ -231,8 +233,10 @@ const OrbWeb=(()=>{
     const fact=birthFact(data,kind,today);
     if(fact)return fact;
     if(kind)return "I couldn’t verify the birth date from this introduction. Check the original source.";
-    if(data.exact)return row.body;
     if(!row)return "I couldn't find a matching source.";
+    if(data.exact)return row.body;
+    if(/^(?:publication year|date unknown|discussion on |book listing)/i.test(row.body)||row.body===row.title)
+      return "I found a listing for “"+row.title+"”, but no excerpt that answers this. Check the original source.";
     return "From "+Lab.origin(row.url)+" · "+(row.body.length>=45?row.body:row.title);
   }
   async function expand(term,signal,read=fetch){

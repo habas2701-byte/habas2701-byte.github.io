@@ -37,7 +37,7 @@ const Orbit=(()=>{
   const evolution=evolutionDevice(()=>persistent?localStorage:null);
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
   function learnPanel(goal){
-    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab · 3.19");
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab · 3.20");
     const enabled=persistent&&!study.status().paused;
     if(enabled&&goal==="train"){
       try{learner318.advance(crypto.getRandomValues(new Uint32Array(1))[0],true);goal="latest";}
@@ -572,6 +572,44 @@ const Orbit=(()=>{
     if(pending&&busy)pending.then(()=>{if(!document.hidden&&heading.isConnected)methodPanel();});
   }
   let background;
+  function followPublic(term){
+    if(!persistent||!webOn()||study.status().paused){
+      toast("Enable Web memory and independent study first.");return;
+    }
+    try{
+      study.follow(term,true);
+      void study.check(true,term);
+      researchUpdates();
+    }catch(e){toast(e.message||"Couldn’t save this topic.");}
+  }
+  function researchUpdates(){
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Research updates");
+    const info=study.status();
+    const heading=add(body,"h2",info.watches.length+" of 4 topics");
+    add(body,"small",info.paused||!webOn()?"Checks paused on this device.":info.busy?"Checking sources…":
+      "One topic per check. Due again after six hours while open and online. Public search providers receive the topic. Your list stays here.");
+    if(!info.watches.length)add(body,"p","Ask “Follow research on electric vehicles” to keep a public subject up to date.");
+    for(const w of info.watches){
+      const lesson=info.lessons.find(d=>d.term===w.term);
+      add(body,"h3",w.term);
+      const status={waiting:"Waiting for a check",unavailable:"No usable excerpts. Will retry later.",
+        retained:"Kept the earlier evidence after an incomplete or weaker check.",
+        saved:"Checked",partial:"Some sources unavailable"}[w.status];
+      add(body,"small",status+(w.checked?" · "+new Date(w.checked).toLocaleString():""));
+      if(["saved","partial"].includes(w.status))add(body,"p",w.added+" new sources · "+w.changed+" changed excerpts");
+      const bar=grid(body,"flow-actions");
+      if(lesson)button(bar,"Read findings",()=>showWeb(w.term,false,{term:w.term,deep:true,broad:true},lesson,"Followed topic"),"flow-link");
+      if(!info.paused&&webOn()&&!info.busy)button(bar,"Check now",()=>{
+        void study.check(true,w.term);researchUpdates();
+      },"flow-link");
+      button(bar,"Stop following",()=>{
+        if(!confirm("Stop checking “"+w.term+"” and remove its independent study copy? Separate Web memory entries stay."))return;
+        study.follow(w.term,false);lastWeb=null;lastAnswer="";recent.length=0;researchUpdates();
+      },"flow-link");
+    }
+    button(body,"Independent study",studyPanel,"flow-link");
+    if(info.busy)setTimeout(()=>{if(heading.isConnected)researchUpdates();},1500);
+  }
   function studyPanel(){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Independent study");
     const info=study.status();
@@ -600,6 +638,7 @@ const Orbit=(()=>{
       "Next · "+info.next+" · One public topic every six hours while open and online. Missed checks resume when you return."));
     if(info.accepted.length)add(body,"p",info.accepted.join(" · "));
     const bar=grid(body,"flow-actions");
+    button(bar,"Research updates",researchUpdates,"flow-link");
     button(bar,"Reasoning lab",()=>methodPanel(),"flow-link");
     button(bar,info.paused?"Resume study":"Pause study",()=>{
       study.pause(!info.paused);
@@ -647,7 +686,7 @@ const Orbit=(()=>{
   function webSettings(){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Web memory");
     add(body,"h2",webOn()?"Automatic search is on":"Local answers only");
-    add(body,"p","Public topics go to Wikipedia and Mwmbl. Broader research also checks Crossref, Hacker News and the Internet Archive. Sites can see your IP and search terms. Keep sensitive details out of searches.");
+    add(body,"p","Public topics go to Wikipedia and Mwmbl. Research may also check Crossref, Hacker News, Internet Archive, Europe PMC, Open Library and Stack Overflow. Providers see your IP and search terms. Keep personal details out of searches.");
     const bar=grid(body,"flow-actions");
     button(bar,webOn()?"Pause searches":"Enable searches",()=>{
       background?.cancel();study.cancel();localStorage.setItem(webKey,webOn()?"off":"on");webSettings();
@@ -671,7 +710,7 @@ const Orbit=(()=>{
   }
   function showWeb(q,spoken,req,data,note=""){
     if(!data?.rows.length)return;
-    const answer=req.deep?OrbWeb.compare(data):OrbWeb.answer(data,req.fact,date());
+    const answer=req.deep?Research320.brief(data):OrbWeb.answer(data,req.fact,date());
     lastWeb=data;
     stopForAction();
     talkReply(q,{subject:data.saved?"Web memory":data.exact?"Wikipedia":"Search results",
@@ -679,7 +718,9 @@ const Orbit=(()=>{
   }
   function webReply(q,spoken,req,refresh=false){
     const term=req.term;
-    const old=OrbWeb.recall(state.lab.library,term);
+    const tracked=study.status().watches.some(w=>w.term.toLowerCase()===term.toLowerCase())?study.find(term):null;
+    const prior=OrbWeb.recall(state.lab.library,term);
+    const old=tracked&&(!prior||tracked.saved>=prior.saved)?tracked:prior;
     const paused=!webOn(),offline=navigator.onLine===false;
     previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";lastWeb=null;
     if(old&&(offline||paused||!refresh&&!req.deep&&OrbWeb.recent(old,date())&&(!req.broad||old.rows.length>=3))){
@@ -720,7 +761,7 @@ const Orbit=(()=>{
       status.textContent=reason;
       button(bar,"Retry",()=>webReply(q,spoken,req,true),"flow-link");
     }
-    OrbWeb.investigate(req,task.signal).then(result=>{
+    OrbWeb.investigate({...req,extended:true},task.signal).then(result=>{
       if(!active())return;
       if(result.choices.length){
         status.textContent="Which person did you mean?";
@@ -765,6 +806,20 @@ const Orbit=(()=>{
   }
   function webFollow(q,spoken){
     const text=q.trim().replace(/[.!?]+$/,"");
+    const watch=text.match(/^(?:(?:hey )?auron[, ]+)?(?:follow research on|keep researching|track research on|volg onderzoek naar) (.+)$/i);
+    if(watch){
+      if(spoken){
+        if(!StudyCycle.watchable(watch[1]))talkReply(q,{answer:"Use a short public topic without personal information.",pause:true},true);
+        else{
+          talkReply(q,{subject:"Research",answer:"Check this topic regularly on this device? Public search services will receive it.",pause:true},true);
+          button(body,"Follow "+watch[1],()=>followPublic(watch[1]),"flow-link");
+        }
+      }else followPublic(watch[1]);
+      return true;
+    }
+    if(/^(?:research updates|show (?:my )?followed topics|what changed in my research|onderzoek updates)$/i.test(text)){
+      researchUpdates();return true;
+    }
     if(/^(?:reasoning lab|show (?:me )?(?:your )?(?:algorithms|reasoning methods))$/i.test(text)){methodPanel();return true;}
     if(/^(?:invent (?:an? )?(?:new )?(?:reasoning )?(?:algorithm|method)|run (?:a |the )?(?:reasoning )?experiment)$/i.test(text)){methodPanel(true);return true;}
     const proposal=MethodAnswers.answer(text,methods.get,methods.operation);
@@ -780,12 +835,18 @@ const Orbit=(()=>{
     }
     const recall=text.match(/^(?:what did you (?:find|learn) about|saved research on|search my sources for) (.+)$/i);
     if(recall){
+      const watched=study.status().watches.some(w=>w.term.toLowerCase()===recall[1].toLowerCase())&&study.find(recall[1]);
+      if(watched){showWeb(q,spoken,{term:watched.term,broad:true,deep:true},watched,"Followed topic");return true;}
       const data=OrbWeb.recall(state.lab.library,recall[1])||OrbWeb.related(state.lab.library,recall[1]);
       if(data){showWeb(q,spoken,{term:data.term},data);return true;}
       const learned=study.find(recall[1]);
       if(learned){showWeb(q,spoken,{term:learned.term},learned,"From independent study");return true;}
     }
     if(!lastWeb)return false;
+    if(!lastWeb.proof&&/^(?:research brief|summari[sz]e (?:the |your )?(?:research|findings)|what did you find in common|vat het onderzoek samen)$/i.test(text)){
+      talkReply(q,{subject:"Research brief",answer:Research320.brief(lastWeb),web:lastWeb,
+        request:{term:lastWeb.term,broad:true,deep:true}},spoken);return true;
+    }
     const focus=text.match(/^(?:what do (?:the |your )?sources say about|what about|and what about) (.{2,64})$/i);
     if(!lastWeb.proof&&(/^(?:compare (?:the |your )?sources|cross[- ]?check(?: that)?|do they agree|how reliable is that|check the evidence)$/i.test(text)||focus)){
       talkReply(q,{subject:"Evidence",answer:OrbWeb.compare(lastWeb,focus?.[1]),web:lastWeb,request:{term:lastWeb.term}},spoken);return true;
@@ -858,8 +919,21 @@ const Orbit=(()=>{
       add(body,"small",[saved,data.saved?r.note:"",data.failed.length?"Unavailable · "+data.failed.join(", "):""].filter(Boolean).join(" · "));
       const list=add(body,"details","","flow-evidence");
       add(list,"summary",data.rows.length+" "+(data.rows.length===1?"source":"sources")+" · "+Lab.origin(data.rows[0].url));
+      if(!data.proof){
+        const stats=Research320.review(data);
+        add(list,"small",stats.count+" distinct excerpts across "+stats.sites+" domains · "+stats.copies+" near duplicates excluded from this count. Different sites can repeat the same claim.");
+        if(stats.themes.length)add(list,"p","Recurring terms · "+stats.themes.join(", "));
+        for(const link of data.trace||[]){
+          const a=data.rows.findIndex(x=>x.url===link.from),b=data.rows.findIndex(x=>x.url===link.to);
+          if(a>=0&&b>=0)add(list,"small","Paper ["+(a+1)+"] cites ["+(b+1)+"]. I checked both abstracts.");
+        }
+        if(persistent&&webOn()&&StudyCycle.watchable(data.term)&&!study.status().paused){
+          const watching=study.status().watches.some(w=>w.term.toLowerCase()===data.term.toLowerCase());
+          button(list,watching?"Research updates":"Follow this topic",watching?researchUpdates:()=>followPublic(data.term),"flow-link");
+        }
+      }
       for(const row of data.rows){
-        const source=row.provider==="Wikipedia"?"Wikipedia contributors · CC BY-SA":row.provider+" · "+Lab.origin(row.url);
+        const source=row.provider.startsWith("Wikipedia")?"Wikipedia contributors · CC BY-SA":row.provider+" · "+Lab.origin(row.url);
         sourceCard(list,row.title,source+" · "+row.body,row.url);
       }
       add(list,"small","Search excerpts may be incomplete or out of date. Check originals before acting.");
@@ -911,7 +985,7 @@ const Orbit=(()=>{
         stopForAction();await navigator.clipboard.writeText(r.share);toast("Copied.");
       },"flow-link");
     }
-    if(r.note||r.lesson){
+    if(!r.web&&(r.note||r.lesson)){
       for(const old of r.old||[])add(body,"p","Previous · "+old.text,"flow-reply");
       if(r.prior)add(body,"p","Previous · "+r.prior.text,"flow-reply");
       add(body,"p",r.note?r.note.text:r.lesson.question+" → "+r.lesson.text,"flow-reply");

@@ -13,15 +13,17 @@ function modules(){
     if(a<0||b<a)throw Error("Missing "+name);
     return app.slice(a,b+6);
   });
-  return vm.runInNewContext([...code,read("orb-sources.js"),read("orb-web.js"),read("orb-study.js"),read("study-graph.js"),read("study-cycle.js"),read("operation-lab.js"),read("method-lab.js"),
-    "({OrbWeb,AuronStudy,StudyGraph,StudyCycle,OperationLab,MethodLab})"].join("\n"),{URL,setTimeout,clearTimeout,AbortController,DOMException},
+  return vm.runInNewContext([...code,read("orb-sources.js"),read("orb-web.js"),read("orb-study.js"),read("research320.js"),read("study-graph.js"),read("study-cycle.js"),read("operation-lab.js"),read("method-lab.js"),
+    "({OrbWeb,AuronStudy,Research320,StudyGraph,StudyCycle,OperationLab,MethodLab})"].join("\n"),{URL,setTimeout,clearTimeout,AbortController,DOMException},
     {codeGeneration:{strings:false,wasm:false}});
 }
 const allowed=new Set(["www.wikidata.org/w/api.php","en.wikipedia.org/w/api.php","api.mwmbl.org/search/","api.crossref.org/works",
+  "nl.wikipedia.org/w/api.php","openlibrary.org/search.json","api.stackexchange.com/2.3/search/advanced",
   "hn.algolia.com/api/v1/search","archive.org/advancedsearch.php","www.ebi.ac.uk/europepmc/webservices/rest/search"]);
 async function fetchJSON(raw,opts){
   const u=new URL(raw);
-  if(u.protocol!=="https:"||!allowed.has(u.host+u.pathname)||u.username||u.password)throw Error("Not a research endpoint");
+  const cited=u.host==="api.crossref.org"&&/^\/works\/10\.\d{4,9}%2F[A-Za-z0-9._();-]{1,125}$/.test(u.pathname)&&!u.search;
+  if(u.protocol!=="https:"||(!allowed.has(u.host+u.pathname)&&!cited)||u.username||u.password)throw Error("Not a research endpoint");
   const {stdout}=await execFile("curl",["-q","--fail","--silent","--max-time","8","--max-filesize","1500000",
     "--proto","=https","--user-agent","AuronStudy/1.0 (personal research; low frequency)",u.href],
     {signal:opts.signal,maxBuffer:1600000});
