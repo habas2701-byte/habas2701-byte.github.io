@@ -33,6 +33,7 @@ const Orbit=(()=>{
   const input=$("#query"),form=$("#command"),mic=$("#mic"),send=$("#send"),orb=$("#orb");
   const controls=$("#shortcuts"),map=$("#map");
   const recent=[];
+  const dialogue=makeDialogue();
   function rememberTurn(question,answer){
     recent.push({question:question.slice(0,200),answer:answer.slice(0,300)});
     if(recent.length>3)recent.shift();
@@ -64,6 +65,7 @@ const Orbit=(()=>{
     needsTarget=false;watchStep=null;lastWeb=null;
     clearTimeout(followTimer);remaining=0;
     if(idle){
+      dialogue.clear();
       recent.length=0;previous=null;conversation={};lastAnswer="";stepIndex=0;
     }
     orb.removeAttribute("title");
@@ -318,6 +320,13 @@ const Orbit=(()=>{
   }
   let needsTarget=false,watchStep=null;
   function assisted(q,spoken=false){
+    if(/^(?:skill lab|learn a (?:new )?skill|my learned skills|learn from examples|leer een vaardigheid)[.!?]*$/i.test(q)){
+      skillPanel();return true;
+    }
+    const support=dialogue.turn(q);
+    if(support){lastWeb=null;talkReply(q,support,spoken);return true;}
+    const inferred=SkillLab.fromAnswers(q,state.answers);
+    if(inferred){lastWeb=null;talkReply(q,inferred,spoken);return true;}
     if(/^(?:iphone actions|auron actions|set up iphone actions)$/.test(PhoneActions.norm(q))){
       input.value="";wakeGuide("actions");return true;
     }
@@ -358,11 +367,104 @@ const Orbit=(()=>{
     online:()=>navigator.onLine!==false&&!document.hidden&&!navigator.connection?.saveData});
   const methods=makeMethodDevice({storage:()=>localStorage,worker:()=>new Worker(document.querySelector('meta[name="auron-method-worker"]').content),
     random:()=>crypto.getRandomValues(new Uint32Array(1))[0]});
+  let practiceRound=null,practiceTime=0;
+  function practiceSkills(){
+    if(document.hidden||study.status().paused||Date.now()-practiceTime<6*3600000)return;
+    const next=SkillLab.practice(crypto.getRandomValues(new Uint32Array(1))[0]);
+    practiceTime=Date.now();
+    if(practiceRound)next.skills.forEach((s,i)=>{
+      if(!s.ok&&practiceRound.skills[i]?.ok){
+        next.skills[i]=practiceRound.skills[i];next.results[i].retained=true;
+      }
+    });
+    practiceRound=next;
+  }
+  function skillPanel(){
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Skill lab");
+    const key="auron.skill.tables.v1";
+    let raw="[]",saved=[];
+    try{
+      raw=localStorage.getItem(key)||"[]";
+      if(raw.length>720000)throw Error();
+      saved=JSON.parse(raw);
+      if(!Array.isArray(saved)||saved.length>6||!saved.every(s=>typeof s==="string"&&s.length<=100000))throw Error();
+    }catch{add(body,"p","Saved skill tables are unavailable. Check this browser’s storage.");return;}
+    const remember=rows=>{
+      if(!persistent||raw!==(localStorage.getItem(key)||"[]"))throw Error("Storage changed. Reopen Skill lab.");
+      localStorage.setItem(key,JSON.stringify(rows));skillPanel();
+    };
+    practiceSkills();
+    const skills=[],bases=practiceRound?.skills.filter(s=>s.ok&&s.kernel)||[];
+    const parents=()=>skills.concat(bases).filter(s=>s.ok&&s.kernel).slice(0,6);
+    for(const text of saved){
+      try{
+        const used=parents(),model=SkillLab.study(Independent40.parse(text),4,used);
+        skills.push({...model,usedNames:used.map(s=>s.target)});
+      }
+      catch{skills.push({ok:false,reason:"Could not replay this table."});}
+    }
+    add(body,"h2","Learn from examples");
+    if(practiceRound){
+      const d=add(body,"details","","flow-evidence");
+      add(d,"summary","Automatic practice · "+practiceRound.results.filter(r=>r.passed===32).length+"/6 simulations passed");
+      add(d,"small","New examples on this device every six hours while open. Each skill needs 32 fresh answers. Simulations are separate from the original 64 tasks.");
+      for(const row of practiceRound.results)add(d,"p",row.target+" · "+row.passed+"/32"+
+        (row.used.length?" · reused "+row.used.map(i=>practiceRound.results[i].target).join(", "):"")+(row.retained?" · earlier skill retained":""));
+    }
+    add(body,"p","Paste a CSV with column names, one to four inputs and the result last. Use 8 or more different examples. Keep sensitive data out.");
+    const box=add(body,"textarea","","skill-data");
+    box.setAttribute("aria-label","Training examples");box.rows=5;box.spellcheck=false;box.maxLength=100000;
+    box.placeholder="length,width,area\n2,3,6\n5,4,20\n…";
+    const bar=grid(body,"flow-actions"),output=add(body,"div");
+    function inspect(skill){
+      output.replaceChildren();
+      if(!skill.ok){add(output,"p",skill.reason||"No checked rule.");return;}
+      add(output,"strong",skill.target+" · "+skill.rule);
+      add(output,"p",skill.used+" fitting rows including "+skill.extra+" extra records selected by Auron. Passed "+skill.held+" reserved checks.");
+      if(skill.parents?.length)add(output,"p","Reused "+skill.parents.map(i=>"skill "+(i+1)+" ("+skill.usedNames[i]+")").join(", ")+".");
+      for(const row of skill.trace||[])add(output,"small","Row "+(50+row.index)+" · "+row.reason+" · "+skill.fields[row.field]);
+      const inputs=skill.fields.map(field=>{
+        const el=add(output,"input","","skill-data");el.placeholder=field;el.setAttribute("aria-label",field);
+        el.maxLength=96;return el;
+      });
+      const actions=grid(output,"flow-actions"),result=add(output,"p");
+      result.setAttribute("role","status");
+      button(actions,"Predict",()=>{
+        const p=skill.predict(inputs.map(el=>el.value.trim()));
+        result.textContent=(p.value==null?"No prediction":(p.estimated?"Estimate · ":"")+p.value)+". "+p.why;
+      },"flow-link");
+    }
+    button(bar,"Learn",()=>{
+      output.replaceChildren();const text=box.value.trim();
+      try{
+        const used=parents(),skill=SkillLab.study(Independent40.parse(text),4,used);
+        skill.usedNames=used.map(s=>s.target);inspect(skill);
+        if(skill.ok&&saved.length<6&&!saved.includes(text))button(grid(output,"flow-actions"),"Save examples on device",()=>{
+          if(box.value.trim()===text&&confirm("Save this table in this browser for later predictions and reuse?"))remember([...saved,text]);
+        },"flow-link");
+      }catch(e){add(output,"p",e.message);}
+    },"flow-link");
+    button(bar,"Example",()=>{
+      output.replaceChildren();
+      box.value="length,width,area\n"+[[2,3],[5,4],[8,1],[9,9],[3,12],[4,6],[1,1],[7,2],[4,9],[6,10],[11,2],[7,8]].map(([a,b])=>[a,b,a*b].join(",")).join("\n");
+    },"flow-link");
+    box.oninput=()=>output.replaceChildren();
+    add(body,"small","I reserve the last quarter of the first 48 rows. For decisions I can select up to four more historical outcomes. For formulas, extra rows only check the result.");
+    for(const [i,s] of skills.entries()){
+      const group=grid(body,"flow-actions");
+      button(group,(i+1)+" · "+(s.target||"Unavailable"),()=>{inspect(s);output.scrollIntoView({block:"nearest"});},"flow-link");
+      button(group,"Forget",()=>{
+        if(confirm("Forget this table? Skills that reuse it will be rechecked."))remember(saved.filter((_,k)=>k!==i));
+      },"flow-link");
+    }
+    add(body,"small","Saved tables stay in this browser. I recheck them in order and may reuse earlier formulas. These predictions never run actions.");
+  }
   function methodPanel(run=false){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Reasoning lab");
     const pending=run||methods.status().busy||!methods.status().report&&!methods.status().problem?methods.run(run):null;
     const {report,problem,busy}=methods.status();
     const heading=add(body,"h2",busy?"Testing new methods…":"Local experiments");
+    button(body,"Skill lab",()=>skillPanel(),"flow-link");
     if(problem)add(body,"small",problem);
     if(report){
       const t=MethodLab.totals(report);
@@ -497,7 +599,7 @@ const Orbit=(()=>{
   }
   function showWeb(q,spoken,req,data,note=""){
     if(!data?.rows.length)return;
-    const answer=OrbWeb.answer(data,req.fact,date());
+    const answer=req.deep?OrbWeb.compare(data):OrbWeb.answer(data,req.fact,date());
     lastWeb=data;
     stopForAction();
     talkReply(q,{subject:data.saved?"Web memory":data.exact?"Wikipedia":"Search results",
@@ -508,7 +610,7 @@ const Orbit=(()=>{
     const old=OrbWeb.recall(state.lab.library,term);
     const paused=!webOn(),offline=navigator.onLine===false;
     previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";lastWeb=null;
-    if(old&&(offline||paused||!refresh&&OrbWeb.recent(old,date())&&(!req.broad||old.rows.length>=3))){
+    if(old&&(offline||paused||!refresh&&!req.deep&&OrbWeb.recent(old,date())&&(!req.broad||old.rows.length>=3))){
       showWeb(q,spoken,req,old,offline?"Offline copy":paused?"Search paused":"");return;
     }
     if(offline||paused){
@@ -612,6 +714,10 @@ const Orbit=(()=>{
       if(learned){showWeb(q,spoken,{term:learned.term},learned,"From independent study");return true;}
     }
     if(!lastWeb)return false;
+    const focus=text.match(/^(?:what do (?:the |your )?sources say about|what about|and what about) (.{2,64})$/i);
+    if(!lastWeb.proof&&(/^(?:compare (?:the |your )?sources|cross[- ]?check(?: that)?|do they agree|how reliable is that|check the evidence)$/i.test(text)||focus)){
+      talkReply(q,{subject:"Evidence",answer:OrbWeb.compare(lastWeb,focus?.[1]),web:lastWeb,request:{term:lastWeb.term}},spoken);return true;
+    }
     const kind=/^how old (?:is|was) (?:he|she|this person)$/i.test(text)?"age":
       /^when was (?:he|she|this person) born$/i.test(text)?"birth":"";
     if(kind){
@@ -666,6 +772,9 @@ const Orbit=(()=>{
     }
     if(r.web){
       const data=r.web;
+      if(!data.proof&&data.rows.length>1)button(bar,"Compare sources",()=>{
+        lastWeb=data;webFollow("compare sources",false);
+      },"flow-link");
       const saved=data.saved?"Saved "+data.saved:r.note;
       add(body,"small",[saved,data.saved?r.note:"",data.failed.length?"Unavailable · "+data.failed.join(", "):""].filter(Boolean).join(" · "));
       const list=add(body,"details","","flow-evidence");
@@ -681,6 +790,7 @@ const Orbit=(()=>{
       button(list,"Web memory",webSettings,"flow-link");
     }
     if(r.guide){
+      button(bar,"Skill lab",()=>skillPanel(),"flow-link");
       button(bar,"iPhone actions",()=>wakeGuide("actions"),"flow-link");
       add(body,"small","Apple Shortcuts must already contain the shortcut. You approve each run. Say “share this” after an answer to choose an app.");
       for(const sample of ["Who is Cristiano Ronaldo?","Run shortcut School timetable","Directions to Amsterdam Centraal","Remind me tomorrow at 9 am to review sales","Remember that my profit target is €500","Sell 40 at €25 cost €10 fixed €100","How many sales to hit my target?","Business watch","Research solar panels","Teach launch day means Friday"]){
@@ -1359,7 +1469,7 @@ const Orbit=(()=>{
     setInterval(checkBusiness,60000);
     const experiment=()=>{
       if(document.hidden)methods.cancel();
-      else if(!study.status().paused)void methods.run();
+      else if(!study.status().paused){void methods.run();practiceSkills();}
     };
     setTimeout(experiment,3500);
     setInterval(experiment,15*60000);

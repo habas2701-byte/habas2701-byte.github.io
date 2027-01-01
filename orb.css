@@ -188,3 +188,6 @@
 .flow-body .flow-evidence p,.flow-body>small{font-size:.94rem;color:#c0ccdf;line-height:1.52}
 .flow-body>.flow-link{white-space:normal;overflow-wrap:anywhere}
 .flow-body .flow-link[hidden]{display:none}
+.flow-body .skill-data{display:block;width:100%;min-height:44px;background:#0b0f18;color:#eef3ff;border:1px solid #53627a;border-radius:12px;padding:10px 12px;font:16px/1.35 ui-monospace,monospace;margin:8px 0;box-sizing:border-box;user-select:text;-webkit-user-select:text}
+.flow-body textarea.skill-data{resize:vertical;max-height:32dvh}
+.flow-body .skill-data:focus{outline:2px solid #afc5ef;outline-offset:1px}

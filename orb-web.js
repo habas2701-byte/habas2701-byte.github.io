@@ -31,7 +31,7 @@ const OrbWeb=(()=>{
     const base=OrbSources.question(text);
     const term=search?.[1]||birth?.slice(1).find(Boolean)||why?.slice(1).find(Boolean)||base?.term;
     if(!term||!permitted(term))return null;
-    return {term,broad:!!search||!!why,person:!!birth||!!base?.person,direct:!!(search||birth||base?.direct||why),
+    return {term,broad:!!search||!!why,deep:/^deep research /i.test(text),person:!!birth||!!base?.person,direct:!!(search||birth||base?.direct||why),
       fact:birth?(/^how old/i.test(text)?"age":"birth"):""};
   }
   function urlFor(value){
@@ -111,6 +111,8 @@ const OrbWeb=(()=>{
     });
     job("Mwmbl",()=>fetchIndex("Mwmbl","https://api.mwmbl.org/search/?s="+q,signal,read));
     if(broad){
+      if(req.deep)job("Europe PMC",()=>fetchIndex("Europe PMC","https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=TITLE%3A%22"+
+        q+"%22&resultType=core&format=json&pageSize=6",signal,read));
       job("Crossref",async()=>{
         const papers=await OrbSources.search(term,signal,read,true);
         if(papers.failed.length)throw Error();
@@ -122,7 +124,7 @@ const OrbWeb=(()=>{
     }
     const all=(await Promise.all(jobs)).flat();
     signal.throwIfAborted();
-    const rows=rank(term,all,req.study?14:5);
+    const rows=rank(term,all,req.study?14:req.deep?7:5);
     const exact=wiki?.answer&&rows[0]?.provider==="Wikipedia"&&rows[0].url===wiki.answer.url;
     const choices=person&&!exact?(wiki?.rows||[]).filter(r=>!boilerplate.test(r.title+" "+r.body)).slice(0,5):[];
     return {term,rows,choices,failed,exact:!!exact};
@@ -189,6 +191,41 @@ const OrbWeb=(()=>{
     const born=m[1]+" "+m[2]+" "+m[3];
     return row.title+(kind==="age"?" is "+age+" years old, based on the birth date "+born+".":" was born on "+born+".");
   }
+  // Extract short, attributed passages. Similar text can be syndicated.
+  // Shared keywords alone are not sufficient to assert corroboration.
+  function compare(data,focus=""){
+    const tokens=s=>[...new Set(Mind.tokens(s).filter(k=>k.length>2))];
+    const query=tokens(focus||data.term),rows=[];
+    let copies=0;
+    for(const [i,row] of data.rows.entries()){
+      if(!urlFor(row.url)||!row.body||row.body===row.title||boilerplate.test(row.body)||
+        /^(?:publication year|date unknown|discussion on hacker news)/i.test(row.body))continue;
+      const domain=Lab.origin(row.url);
+      const parts=clean(row.body,480).split(/(?<=[.!?])\s+/).filter(t=>t.length>=24)
+        .map(t=>{const words=tokens(t);return {t,words,score:query.filter(k=>words.includes(k)).length};})
+        .sort((a,b)=>b.score-a.score);
+      const top=parts[0];
+      if(!top||focus&&!top.score||top.words.length<3||rows.some(r=>r.domain===domain))continue;
+      const overlap=(a,b)=>a.filter(k=>b.includes(k)).length/Math.max(a.length,b.length);
+      if(rows.some(r=>overlap(r.words,top.words)>.84&&String(r.t.match(/\d+/g))===String(top.t.match(/\d+/g)))){
+        copies++;continue;
+      }
+      rows.push({...top,domain,index:i+1});
+    }
+    rows.sort((a,b)=>b.score-a.score||a.index-b.index);
+    if(!rows.length)return "I can’t support that from the available excerpts. Try a more specific public topic.";
+    const picked=rows.slice(0,3);
+    const quote=r=>"["+r.index+"] "+r.domain+" · "+(r.t.length>190?r.t.slice(0,187)+"…":r.t);
+    let warning=picked.length===1?"Only one distinct excerpt. I can’t cross-check this.":"These are separate excerpts. Check the original sources before relying on them.";
+    const nums=s=>(s.match(/\b\d+(?:[.,]\d+)?%?/g)||[]).join(" ");
+    const neg=s=>/\b(?:not|never|cannot|no|doesn't|don't|isn't|without)\b/i.test(s);
+    for(const [i,a] of picked.entries())for(const b of picked.slice(i+1)){
+      const common=a.words.filter(w=>b.words.includes(w)&&!query.includes(w));
+      if(common.length>=2&&((nums(a.t)&&nums(b.t)&&nums(a.t)!==nums(b.t))||neg(a.t)!==neg(b.t)))
+        warning="Possible disagreement between ["+a.index+"] and ["+b.index+"]. Compare dates, units and wording before drawing a conclusion.";
+    }
+    return [warning,...picked.map(quote),copies?"I excluded repeated wording.":""].filter(Boolean).join("\n");
+  }
   function answer(data,kind,today){
     const row=data.rows[0];
     const fact=birthFact(data,kind,today);
@@ -209,5 +246,5 @@ const OrbWeb=(()=>{
       encodeURIComponent(term)+"%22&resultType=core&format=json&pageSize=4",signal,read);}
     catch{signal.throwIfAborted();return [];}
   }
-  return {request,permitted,investigate,expand,papers,rank,recall,related,remember,recent,answer,birthFact,isAuto,same,urlFor};
+  return {request,permitted,investigate,expand,papers,rank,recall,related,remember,recent,answer,compare,birthFact,isAuto,same,urlFor};
 })();

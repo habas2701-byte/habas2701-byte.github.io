@@ -101,3 +101,4 @@ test('on returning online, a published update waits for the resting orb and a cl
   document.hidden=false;events.visibilitychange();events.mutation();assert.equal(reloads,1);
 });
 require("./iphone.test.cjs");
+require("./transfer.test.cjs");
