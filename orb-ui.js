@@ -37,7 +37,7 @@ const Orbit=(()=>{
   const evolution=evolutionDevice(()=>persistent?localStorage:null);
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
   function learnPanel(goal){
-    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","The Autodidact · 3.18");
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab · 3.19");
     const enabled=persistent&&!study.status().paused;
     if(enabled&&goal==="train"){
       try{learner318.advance(crypto.getRandomValues(new Uint32Array(1))[0],true);goal="latest";}
@@ -342,6 +342,13 @@ const Orbit=(()=>{
   let needsTarget=false,watchStep=null;
   function assisted(q,spoken=false){
     const request=q.trim().replace(/^(?:hey )?(?:auron|aaron)[, ]+/i,"");
+    const support=dialogue.turn(request);
+    if(support){
+      lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
+      needsTarget=false;watchStep=null;
+      if(support.cleared)recent.length=0;
+      talkReply(q,support,spoken);return true;
+    }
     const learn=request.toLowerCase().replace(/[.!?]+$/,"");
     if(/^(?:learning lab|autodidact|intelligence lab|procedure lab|leerlaboratorium|show your learned procedures)$/.test(learn)){
       learnPanel();return true;
@@ -382,8 +389,6 @@ const Orbit=(()=>{
     if(/^(?:skill lab|learn a (?:new )?skill|my learned skills|learn from examples|leer een vaardigheid)[.!?]*$/i.test(q)){
       skillPanel();return true;
     }
-    const support=dialogue.turn(q);
-    if(support){lastWeb=null;talkReply(q,support,spoken);return true;}
     const inferred=SkillLab.fromAnswers(q,state.answers);
     if(inferred){lastWeb=null;talkReply(q,inferred,spoken);return true;}
     if(/^(?:iphone actions|auron actions|set up iphone actions)$/.test(PhoneActions.norm(q))){
@@ -966,7 +971,18 @@ const Orbit=(()=>{
       },"flow-link");
     }
     extras(r,bar);
-    if(!r.repeat&&!r.share){rememberTurn(q,text);lastAnswer=text;}
+    // Keep private replies out of task recaps, share targets and web context.
+    if(r.privateTurn&&r.mode){
+      const option=(en,nl)=>button(bar,r.nl?nl:en,()=>{
+        stopAudio();clearTimeout(followTimer);
+        const next=dialogue.turn(r.nl?nl:en);
+        if(next)talkReply("",next,false);
+        else {clearTopic();toast(r.nl?"Het gesprek is verlopen.":"That conversation expired.");}
+      },"flow-link");
+      if(r.mode!=="listen")option("Just listen","Alleen luisteren");
+      if(r.mode!=="plan")option("One step","Één stap");
+    }
+    if(!r.privateTurn&&!r.repeat&&!r.share){rememberTurn(q,text);lastAnswer=text;}
     if(spoken)heardText(q,text,play,!r.draft&&!r.pause);
   }
   function respondToVoice(words){

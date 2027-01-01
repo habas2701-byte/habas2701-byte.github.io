@@ -45,6 +45,7 @@ function speechLines(text){
 function replyDelivery(line,choice="auto",style="responsive"){
   if(["firm","gentle","proud","neutral"].includes(choice))return choice;
   const s=line.toLowerCase().replace(/[’‘]/g,"'");
+  if(/\b(?:i'm listening|left out|disappointed|guilty|embarrassed|lonely|scared|ashamed|under pressure|both can be true|i misunderstood|that stings|miss your|you put in the work|ik luister|gecondoleerd|verdrietig|overweldigd|teleurgesteld|bezorgd)\b/.test(s))return "gentle";
   if(/\b(?:take (?:your|some) time|not (?:a |your )?failure|haven't failed|don't (?:need|have) to|you're not alone|look(?:ing)? after|it's okay|understand|sorry|tired|afraid|overwhelmed|difficult|hard day|bad day|long day|tough|worried|upset|slow down|rest|breathe|together|grief|hurt|exhausted|rough day)\b/.test(s))return "gentle";
   if(/\b(?:danger\w*|not safe|unsafe|risk\w*|careful|warning|incorrect|running out|loss|lose|over budget|wrong|problem|terrible idea|before you|avoid|never share|check (?:those|the|your)|cannot approve)\b/.test(s)||/^(?:stop|wait|hold on)\b/.test(s))return "firm";
   if(/\b(?:congratulations|well done|you (?:did it|earned|made it|won)|you've (?:earned|achieved|done it)|proud of|good news|great job|brilliant|excellent work|your first sale)\b/.test(s)&&!/\b(?:not|didn't|haven't|never|no)\b/.test(s))return "proud";

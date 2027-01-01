@@ -137,8 +137,8 @@ def package(project,version,expected):
     assert sri(script.encode()) in head and 'Auron '+version in script
     # The existing workflow pins the original standalone engine separately.
     engine_version=version
-    version='3.18'
-    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · The Autodidact</title>')
+    version='3.19'
+    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · In Tune</title>')
     files={}
     def asset(name,body,defer=True):
         data=body.encode()
