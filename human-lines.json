@@ -1,0 +1,65 @@
+{
+  "sha": "80810bfb6db4b7201fa03732c861e88860ae38a554acb671bd3aa66b0ac9018a",
+  "index": {
+    "[\"You've been looking after everyone else. Who's been looking after you?\",[\"gentle\",\"gentle\"]]": [
+      0,
+      199500
+    ],
+    "[\"You sound tired. Shall we leave it till tomorrow?\",[\"gentle\",\"gentle\"]]": [
+      199500,
+      177628
+    ],
+    "[\"Now, hang on a minute. What if you're wrong?\",[\"firm\",\"firm\"]]": [
+      377128,
+      155720
+    ],
+    "[\"You did it, sir. You earned every bit of that.\",[\"proud\",\"proud\"]]": [
+      532848,
+      162164
+    ],
+    "[\"If I may, sir, that's a terrible idea. And I suspect you know it.\",[\"dry\",\"dry\"]]": [
+      695012,
+      218304
+    ],
+    "[\"I'm here. What's on your mind?\",[\"neutral\",\"neutral\"]]": [
+      913316,
+      119110
+    ],
+    "[\"You're very welcome, sir.\",[\"neutral\"]]": [
+      1032426,
+      108654
+    ],
+    "[\"I'm here. Take your time. There's no rush.\",[\"gentle\",\"gentle\",\"gentle\"]]": [
+      1141080,
+      172994
+    ],
+    "[\"You know what? I'm proud of you.\",[\"proud\",\"proud\"]]": [
+      1314074,
+      134766
+    ],
+    "[\"That's the last step. How did it go?\",[\"neutral\",\"neutral\"]]": [
+      1448840,
+      138412
+    ],
+    "[\"Save this on this device?\",[\"neutral\"]]": [
+      1587252,
+      111450
+    ],
+    "[\"Keep this answer for future questions?\",[\"neutral\"]]": [
+      1698702,
+      139632
+    ],
+    "[\"Choose an app to receive this reply.\",[\"neutral\"]]": [
+      1838334,
+      133672
+    ],
+    "[\"I found a different value. Review the change before I archive the old one.\",[\"neutral\",\"neutral\"]]": [
+      1972006,
+      236822
+    ],
+    "[\"Check what this shortcut does before running it. It may make changes in other apps.\",[\"neutral\",\"neutral\"]]": [
+      2208828,
+      246252
+    ]
+  }
+}

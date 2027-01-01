@@ -1,0 +1,1306 @@
+/* One active branch. Speech decoding and decisions run locally. Only public
+   search terms leave the orb for automatic web lookups. */
+const Orbit=(()=>{
+  const tasks=makeOrbTasks({Core,Ledger,Mind,Planner,Lab,Deliberate});
+  const voices=makeOrbVoice({Acoustic,Echo,phrases:tasks.phrases,intent:tasks.intent,store:()=>localStorage});
+  const dictation=makeSpeechEngine(offlineSpeechPack);
+  const wake=makeWakeLinks(window);
+  const prefsKey="auron.english.preferences.v1";
+  let settingsVoice,followTimer,remaining=0,previous=null,conversation={},lastAnswer="",stepIndex=0;
+  const wording=SpokenRequest;
+  function preferences(){
+    if(settingsVoice)return settingsVoice;
+    try{
+      const saved=JSON.parse(localStorage.getItem(prefsKey));
+      if(saved&&["english","shortcuts","type"].includes(saved.mode))
+        return settingsVoice={mode:saved.mode,follow:saved.follow===true,orb:saved.orb===true};
+    }catch{}
+    return {mode:"new",follow:true,orb:true};
+  }
+  function savePrefs(pref){
+    settingsVoice=pref;
+    try{localStorage.setItem(prefsKey,JSON.stringify(pref));}
+    catch{toast("Voice settings will last until you close Auron.");}
+  }
+  function clearVoice(){
+    background?.clear();
+    methods.clear();
+    study.clear();
+    stopAudio();wake.revoke();voices.clear();settingsVoice=null;localStorage.removeItem(prefsKey);
+    dictation.erase().catch(()=>{});
+    replyVoice.erase().catch(()=>{});
+  }
+  const input=$("#query"),form=$("#command"),mic=$("#mic"),send=$("#send"),orb=$("#orb");
+  const controls=$("#shortcuts"),map=$("#map");
+  const recent=[];
+  function rememberTurn(question,answer){
+    recent.push({question:question.slice(0,200),answer:answer.slice(0,300)});
+    if(recent.length>3)recent.shift();
+  }
+  let more,branch,body,line,cueTimer,closeTask=null,lastSale=null,lastRequest="",continuing=false;
+  const clearTopic=()=>{
+    clearTimeout(cueTimer);closeTask?.();closeTask=null;
+    home.classList.remove("flow-open","flow-setup","flow-hear","flow-cue","wake-guide");
+    branch.hidden=true;body.replaceChildren();
+  };
+  function label(button,name){
+    button.setAttribute("aria-label",name);button.title=name;
+    return button;
+  }
+  function toggleMenu(on){
+    controls.hidden=!on;home.classList.toggle("picking",on);
+    more.setAttribute("aria-expanded",String(on));
+    if(on){
+      if(recorder||home.classList.contains("flow-setup"))clearTopic();
+      stopAudio();input.blur();controls.scrollTop=0;controls.querySelector("button")?.focus({preventScroll:true});
+    }
+  }
+  function quiet(){
+    map.hidden=true;home.classList.remove("exploring");
+  }
+  function reset(idle=false){
+    if(!more)return;
+    needsTarget=false;watchStep=null;lastWeb=null;
+    clearTimeout(followTimer);remaining=0;
+    if(idle){
+      recent.length=0;previous=null;conversation={};lastAnswer="";stepIndex=0;
+    }
+    orb.removeAttribute("title");
+    clearTopic();toggleMenu(false);quiet();
+    lastSale=null;lastRequest="";continuing=false;home.classList.remove("flow","capture");
+    orb.removeAttribute("aria-describedby");
+  }
+  function buttons(){
+    const typing=!!input.value.trim();
+    send.hidden=!typing;mic.hidden=typing;
+    mic.replaceChildren(icon("mic"));
+    label(mic,preferences().mode==="shortcuts"?"Speak a shortcut":"Talk to Auron");
+    input.placeholder=continuing?"Ask a follow-up…":"Ask Auron…";
+  }
+  function open(listen=true){
+    home.classList.add("flow");quiet();toggleMenu(false);clearTopic();buttons();
+    if(listen)try{
+      const pref=preferences();
+      if(pref.mode==="english"&&pref.orb)talk();
+      else if((pref.mode==="new"||pref.mode==="shortcuts")&&voices.auto())listenOnce();
+      else if(pref.mode==="new")voiceOptions();
+    }catch(e){issue(e);}
+  }
+  function panel(mode,subject){
+    clearTopic();quiet();toggleMenu(false);
+    home.classList.add("flow",mode);
+    branch.hidden=false;
+    const topic=add(body,"div",subject,"flow-topic");topic.id="flow-name";
+    orb.setAttribute("aria-describedby","flow-name");
+    body.scrollTop=0;
+    for(const node of [line,body]){
+      for(const effect of node.getAnimations?.()||[])effect.cancel();
+    }
+    // Remount the small SVG to replay the stroke once per actual transition.
+    const fresh=line.cloneNode(true);line.replaceWith(fresh);line=fresh;
+    return topic;
+  }
+  function issue(error){
+    if(document.hidden)return;
+    panel("flow-open","Voice");
+    add(body,"h2","Let’s try again");
+    add(body,"p",error.message||"Try a shorter phrase.");
+    button(body,"Voice shortcuts",()=>training(),"flow-link");
+    buttons();
+  }
+  const actions={
+    plan:["See the schedule",r=>dayPlan(r.minutes||60)],
+    reminders:["Manage reminders",()=>alfred()],
+    goals:["Add a goal",()=>memory("","",{kind:"Goal"})],
+    profit:["Profit Engine",r=>profitEngine("",r.totals?.[0]?.code||state.book.currency,r.month||"")],
+    war:["Open War Room",()=>war()],
+    calculation:["Show the math",(r,q)=>calculate(q,r.sale)],
+    hunt:["Opportunity Hunter",()=>hunterView()],
+    evidence:["Review evidence",r=>research(r.topic)],
+    market:["Review search",r=>deepResearch(r.topic,"market")],
+    research:["Review search",r=>deepResearch(r.topic,"study")],
+    launch:["Review as a goal",r=>reviewBlueprint(r.trial)],
+    notes:["See memories",r=>memory("",r.topic)],
+    library:["Open library",()=>library()]
+  };
+  function say(text,play,follow=false,question=""){
+    clearTimeout(followTimer);
+    if(recorder)recorder();
+    const wasPlaying=!!speech;
+    speak(text,play,question);
+    if(wasPlaying||!speech)return;
+    const node=speech,ended=node.onended;
+    play.replaceChildren(icon("stop"));label(play,"Stop speech");
+    play.classList.add("is-playing");
+    node.onended=()=>{
+      const finished=speech===node&&node.completed;
+      ended?.call(node);
+      if(!play.isConnected)return;
+      play.replaceChildren(icon("sound"));play.classList.remove("is-playing");label(play,"Read aloud");
+      if(follow&&finished&&remaining>0&&preferences().follow)followTimer=setTimeout(()=>{
+        if(play.isConnected&&!speech&&!recorder&&canListen()&&!input.value&&controls.hidden&&document.activeElement!==input)
+          talk(true);
+      },380);
+    };
+  }
+  function run(task,q,spoken=false,explanation=""){
+    stopAudio();
+    if(task.kind!=="recap")continuing=false;
+    const stamp=nowLocal();
+    const r=tasks.run(task,state,stamp.slice(0,10),stamp,recent);
+    if(task.kind!=="recap"){previous=r;stepIndex=0;conversation={};}
+    if(explanation)r.text=explanation;
+    lastRequest=!spoken&&q.length<=160&&tasks.intent(q)?q:"";
+    if(task.kind!=="recap"){
+      lastSale=r.sale||null;
+      rememberTurn(q,r.title+". "+r.text);
+    }
+    input.blur();input.value="";buttons();panel("flow-open",r.subject);
+    const message=add(body,"div","","flow-answer");
+    message.setAttribute("role","status");
+    add(message,"h2",r.title);
+    add(message,"p",r.text);
+    const next=grid(body,"flow-actions");
+    const text=r.title+". "+r.text;
+    const play=label(button(next,"",()=>say(text,play,false,q),"flow-speak","sound"),"Read aloud");
+    if(r.link){
+      const [name,open]=actions[r.link];
+      if(r.steps?.length&&["launch","plan"].includes(r.link)){
+        const detail=add(body,"div","","flow-plan");detail.hidden=true;detail.id="flow-plan";
+        const caption=r.trial?"See three-day plan":"See schedule";
+        const reveal=button(next,caption,()=>{
+          detail.hidden=!detail.hidden;
+          reveal.textContent=detail.hidden?caption:"Hide steps";
+          reveal.setAttribute("aria-expanded",String(!detail.hidden));
+          if(!detail.hidden)body.scrollTop=Math.max(0,next.offsetTop-8);
+          else body.scrollTop=0;
+        },"flow-link");
+        reveal.setAttribute("aria-expanded","false");reveal.setAttribute("aria-controls",detail.id);
+        for(const step of r.steps)add(detail,"p",step.label+" · "+step.minutes+" min");
+        if(r.trial)add(detail,"p","Ask “"+r.trial.pitch+"”");
+        button(detail,name,()=>open(r,q),"flow-link");
+      }else button(next,name,()=>open(r,q),"flow-link");
+    }
+
+    lastAnswer=text;
+    if(spoken==="english")heardText(q,text,play);
+    else if(spoken)try{say(text,play,false,q);}catch{toast("Tap the speaker to hear my answer.");}
+  }
+  // The full conversation stays mounted for context, sources and review.
+  // Carry on talking at the orb without surfacing every secondary control.
+  function converseAtOrb(q){
+    ask(q,continuing);
+    if(workspace.hidden||!workspace.classList.contains("chat"))return;
+    const reply=chatContext;
+    if(typeof reply.answer!=="string"||!reply.answer.trim()||reply.blocked)return;
+    workspace.hidden=true;home.classList.remove("focused");home.classList.add("flow");
+    if(reply.unknown&&publicAnswer(q,false))return;
+    continuing=true;input.value="";buttons();label(orb,"Hide Auron controls");
+    lastAnswer=reply.answer;
+    rememberTurn(q,reply.answer);
+    const section=detectSubject(q)||(!/\b(?:genesis|core|soul|v?\d+\.\d+)\b/i.test(reply.label||"")&&reply.label)||"Auron";
+    panel("flow-open",section);
+    const answer=add(body,"div","","flow-answer");answer.setAttribute("role","status");
+    if(reply.heading&&reply.heading!==reply.answer)add(answer,"h2",reply.heading);
+    add(answer,"p",reply.answer,"flow-reply");
+    const bar=grid(body,"flow-actions");
+    const play=label(button(bar,"",()=>say(reply.answer,play,false,q),"flow-speak","sound"),"Read aloud");
+    button(bar,"Details",()=>{
+      stopAudio();reset();home.classList.add("focused");workspace.hidden=false;
+      label(orb,"Collapse this branch");workspace.scrollTop=0;
+      view.querySelector("h1")?.focus({preventScroll:true});
+    },"flow-link");
+  }
+  function submit(raw){
+    const q=raw.trim();if(!q)return;
+    stopAudio();toggleMenu(false);
+    try{
+      if(assisted(q))return;
+      const learned=taught(q)||state.teaching.some(x=>Neural.clean(x.phrase)===Neural.clean(q));
+      if(!learned){
+        if(publicAnswer(q,false,true))return;
+        if(/^(?:voice|microphone|talk to me|offline voice)$/i.test(q)){
+          input.value="";input.blur();buttons();voiceOptions();return;
+        }
+        if(/^(?:voice shortcuts|train voice|teach a phrase)$/i.test(q)){
+          input.value="";input.blur();buttons();training();return;
+        }
+        const normalized=wording.clean(q);
+        const task=tasks.intent(q)||wording.task(normalized,tasks,previous);
+        if(task){run(task,q);return;}
+        if(lastSale){
+          const adjusted=Dialogue.adjust(lastSale,wording.saleChange(normalized));
+          if(adjusted?.sale){run({kind:"sale",sale:adjusted.sale},q,false,adjusted.sale===lastSale?adjusted.answer:"");return;}
+        }
+        const draft=wording.reminder(normalized,nowLocal());
+        if(draft){talkReply(q,draft,false);return;}
+      }
+      previous=null;conversation={};lastAnswer="";
+      clearTopic();quiet();input.blur();
+      if(learned){ask(q);return;}
+      if(/^(?:explore|browse|show) (?:topics|subjects|branches)$/i.test(q)){input.value="";buttons();explore();return;}
+      converseAtOrb(q);
+    }catch(error){report(error);}
+  }
+  function editing(){
+    if(!workspace.hidden)return;
+    clearTimeout(followTimer);
+    stopAudio();quiet();toggleMenu(false);clearTopic();buttons();
+    const q=input.value.trim();
+    if(!q)return;
+    cueTimer=setTimeout(()=>{
+      if(input.value.trim()!==q||!workspace.hidden||!controls.hidden||!home.classList.contains("flow"))return;
+      let task;
+      try{task=tasks.intent(q);}catch{return;}
+      const topic=task?tasks.names[task.kind]:detectSubject(q);
+      if(topic)panel("flow-cue",topic);
+    },350);
+  }
+  function capture({ready,done,fail}){
+    if(!isSecureContext||!navigator.mediaDevices?.getUserMedia){
+      fail(Error("Microphone access is unavailable here. You can type below."));return;
+    }
+    let context;
+    try{context=audioDevice();}catch(e){fail(e);return;}
+    const cancel=()=>{
+      stop();
+      if(recorder===cancel)recorder=null;
+      home.classList.remove("capture");
+      $("#aura").style.removeProperty("--input-level");buttons();
+    };
+    const stop=captureOrbPhrase({
+      device:navigator.mediaDevices,context,segment:Echo.segment,
+      visible:()=>!document.hidden&&workspace.hidden&&home.classList.contains("flow"),
+      level:x=>$("#aura").style.setProperty("--input-level",x.toFixed(2)),
+      ready(){home.classList.add("capture");ready();},
+      done(row){cancel();try{done(row);}catch(e){fail(e);}},
+      fail(e){cancel();fail(e);}
+    });
+    recorder=cancel;label(mic,"Stop listening");mic.replaceChildren(icon("stop"));
+  }
+  function listenOnce(){
+    if(recorder){stopAudio();clearTopic();return;}
+    stopAudio();input.blur();quiet();
+    const rows=voices.read();
+    if(!rows.length){training();return;}
+    panel("flow-hear","Microphone");
+    const stateLabel=add(body,"h2","Starting…");stateLabel.setAttribute("role","status");
+    add(body,"p",rows[0].query?"Say your saved phrase.":"Try “"+tasks.phrases[rows[0].command]+"”");
+    capture({
+      ready:()=>{stateLabel.textContent="Listening…";},
+      done:row=>{
+        const match=voices.match(row);
+        if(!match){issue(Error("No clear match. Say a phrase you taught me or type your question."));return;}
+        const {task,query}=voices.resolve(match);
+        run(task,query,true);
+      },fail:issue
+    });
+  }
+  function canListen(){
+    return !document.hidden&&workspace.hidden&&home.classList.contains("flow")&&!document.body.classList.contains("idle");
+  }
+  function reviewHeard(q,reason){
+    panel("flow-open","Check what I heard");
+    add(body,"h2","Did I hear you right?");
+    add(body,"p",reason||"I’m unsure about a word. Correct the text below or try speaking again.");
+    const bar=grid(body,"flow-actions");
+    button(bar,"Try again",()=>{input.value="";buttons();talk();},"flow-link");
+    input.value=q.slice(0,800);buttons();
+  }
+  function heardText(q,text,play,follow=true){
+    const transcript=button(body,"“"+q+"”",()=>{
+      stopAudio();clearTimeout(followTimer);input.value=q;
+      input.focus();editing();input.setSelectionRange(q.length,q.length);
+    },"flow-heard");
+    transcript.setAttribute("aria-label","Edit what I heard. "+q);
+    try{say(text,play,follow,q);}catch{toast("Tap the speaker to hear my answer.");}
+  }
+  let needsTarget=false,watchStep=null;
+  function assisted(q,spoken=false){
+    if(webFollow(q,spoken))return true;
+    const r=OrbAssistant.interpret(q,state,{today:date(),sale:lastSale,last:lastAnswer,previousQuestion:recent.at(-1)?.question,needsTarget,watchStep});
+    needsTarget=!!r?.needsTarget;
+    watchStep=r?.rows?1:r?.watchStep??null;
+    if(!r)return false;
+    previous=null;conversation={};continuing=false;
+    if(r.scenario)lastSale=r.scenario;
+    else if(r.subject!=="Profit scenario")lastSale=null;
+    talkReply(q,r,spoken);
+    return true;
+  }
+  function stopForAction(){
+    clearTimeout(followTimer);stopAudio();
+  }
+  const study=makeStudyDevice({store:()=>localStorage,library:()=>state.lab.library,allowed:()=>persistent&&webOn(),
+    online:()=>navigator.onLine!==false&&!document.hidden&&!navigator.connection?.saveData});
+  const methods=makeMethodDevice({storage:()=>localStorage,worker:()=>new Worker(document.querySelector('meta[name="auron-method-worker"]').content),
+    random:()=>crypto.getRandomValues(new Uint32Array(1))[0]});
+  function methodPanel(run=false){
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Reasoning lab");
+    const pending=run||methods.status().busy||!methods.status().report&&!methods.status().problem?methods.run(run):null;
+    const {report,problem,busy}=methods.status();
+    const heading=add(body,"h2",busy?"Testing new methods…":"Local experiments");
+    if(problem)add(body,"small",problem);
+    if(report){
+      const t=MethodLab.totals(report);
+      add(body,"p","Round "+report.rounds+" · "+t.active+" active methods · "+t.passed+"/"+t.total+" checks passed.");
+      const x=report.expansion;
+      if(x?.entries?.length){
+        const detail=add(body,"details","","flow-evidence");
+        add(detail,"summary",x.entries.length+" memory rules · "+x.added.length+" new");
+        add(detail,"p","Auron tested "+x.passed+" plans and corrected "+x.repairs+" failed guesses. Each state remembers a different way a sequence could continue.");
+        for(const entry of x.entries){
+          const item=add(detail,"div","","flow-evidence");
+          add(item,"strong",OperationLab.describe(entry.code));
+          add(item,"p",entry.table.length+" states · "+entry.checked+" transitions checked"+(entry.uses?.length?" · combined earlier rules":""));
+          const limits=OperationLab.describe(entry.code).replaceAll(", "," and ");
+          button(item,"Try this rule",()=>submit("Plan shifts with "+limits+". Daily scores 80, 90, 100, 40, 50, 80, 90, 60, 75"),"flow-link");
+        }
+      }
+      add(body,"small",t.programs.toLocaleString()+" candidate trials on generated examples. Tests cover seven bounded objectives and transfer to project selection. They do not measure overall intelligence.");
+    }
+    const bar=grid(body,"flow-actions");
+    if(!busy)button(bar,"Run experiment",()=>methodPanel(true),"flow-link");
+    button(bar,"Done",start,"flow-link");
+    button(body,MethodAnswers.scheduleExample,()=>submit(MethodAnswers.scheduleExample),"flow-link");
+    for(const text of MethodAnswers.names)button(body,text,()=>submit(text),"flow-link");
+    if(report)MethodLab.kinds.forEach((k,i)=>{
+      const r=report.results[k],card=add(body,"details","","flow-evidence");
+      add(card,"summary",MethodLab.names[i]+" · "+r.change);
+      add(card,"p",MethodLab.describe(r.program));
+      if(r.program&&r.lineage?.length===2)add(card,"small","Combined "+r.lineage.map(k=>MethodLab.names[MethodLab.kinds.indexOf(k)]).join(" and ")+".");
+      add(card,"small",r.programs+" programs tested · "+r.perfect+" training matches · "+
+        (r.test?r.test.passed+"/"+r.test.total+" held-out checks":"no method passed training"));
+    });
+    if(pending&&busy)pending.then(()=>{if(!document.hidden&&heading.isConnected)methodPanel();});
+  }
+  let background;
+  function studyPanel(){
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Independent study");
+    const info=study.status();
+    add(body,"h2",info.nodes+" local concepts");
+    const feed=background.status(),latest=feed.saved;
+    const line=add(body,"p",latest?"Public study · Round "+latest.round+" · "+new Date(latest.time).toLocaleString()+
+      " · "+latest.graph.length+" concepts · "+latest.operations.entries.length+" verified planning rules":"No public rounds saved yet.");
+    if(feed.late)add(body,"small","Last public round is older than 18 hours. Check the scheduled run on GitHub.");
+    if(feed.error)add(body,"small",feed.error);
+    if(webOn()&&!info.paused)button(body,"Refresh public study",async()=>{
+      const ok=await background.check(true);
+      if(line.isConnected){studyPanel();if(ok)toast("Public study up to date.");}
+    },"flow-link");
+    if(latest){
+      const list=add(body,"details","","flow-evidence");
+      add(list,"summary","Try a background exercise");
+      for(const rule of latest.operations.entries){
+        const limits=OperationLab.describe(rule.code).replaceAll(", "," and ");
+        button(list,limits,()=>submit("Plan shifts with "+limits+". Daily scores 80, 90, 100, 40, 50, 80, 90, 60, 75"),"flow-link");
+      }
+    }
+    add(body,"small","The GitHub schedule runs independently. This app downloads public facts and exercises when open. Pausing here stops local learning and downloads. Your own records stay on this device.");
+    add(body,"p",info.paths+" multi-step classifications · "+info.rules+" learned inverse rules · "+info.accepted.length+" of "+info.tested+" topic matches passed.");
+    if(info.example)button(body,info.example,()=>submit(info.example),"flow-link");
+    add(body,"small",info.problem||(info.paused||!webOn()?"Automatic study paused on this device.":
+      "Next · "+info.next+" · One public topic every six hours while open and online. Missed checks resume when you return."));
+    if(info.accepted.length)add(body,"p",info.accepted.join(" · "));
+    const bar=grid(body,"flow-actions");
+    button(bar,"Reasoning lab",()=>methodPanel(),"flow-link");
+    button(bar,info.paused?"Resume study":"Pause study",()=>{
+      study.pause(!info.paused);
+      if(info.paused)void background.check(true);
+      else {background.cancel();methods.cancel();}
+      studyPanel();
+    },"flow-link");
+    if(!info.paused&&webOn()){
+      const go=button(bar,info.busy?"Studying…":"Study now",async()=>{
+        go.disabled=true;go.textContent="Studying…";
+        const ok=await study.check(true);
+        if(go.isConnected){studyPanel();if(!ok)toast("Check your connection or try again later.");}
+      },"flow-link");
+      go.disabled=info.busy;
+    }
+    button(bar,"Done",start,"flow-link");
+    add(body,"small","Auron follows public article IDs and Wikidata links to fill gaps. Wikipedia, Wikidata, Europe PMC and the search providers in Web memory can see those requests. Your notes stay here. Imported lessons and public claims can contain errors.");
+    const pick=add(body,"input");pick.type="file";pick.accept=".json,application/json";pick.hidden=true;
+    pick.onchange=async()=>{
+      const file=pick.files?.[0];if(!file)return;
+      try{
+        if(file.size>500000)throw Error();
+        const data=JSON.parse(await file.text());
+        if(!pick.isConnected)return;
+        study.importFile(data);studyPanel();
+      }catch{toast("Couldn’t load that study file. Existing lessons kept.");}
+    };
+    const manage=grid(body,"flow-actions");
+    button(manage,"Import lessons",()=>pick.click(),"flow-link");
+    button(manage,"Clear study",()=>{
+      if(confirm("Clear independent study and pause it here? Your Web memory entries stay.")){
+        background.clear();study.clear();lastWeb=null;lastAnswer="";recent.length=0;studyPanel();
+      }
+    },"flow-link");
+    for(const entry of info.lessons){
+      button(body,entry.term+" · "+entry.saved,()=>showWeb(entry.term,false,{term:entry.term},entry,"Study notes"),"flow-link");
+    }
+    if(info.busy)setTimeout(()=>{if(pick.isConnected)studyPanel();},1500);
+  }
+  let lastWeb=null;
+  const webKey="auron.web.enabled.v1";
+  function webOn(){
+    try{return localStorage.getItem(webKey)!=="off";}catch{return false;}
+  }
+  function webSettings(){
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Web memory");
+    add(body,"h2",webOn()?"Automatic search is on":"Local answers only");
+    add(body,"p","Public topics go to Wikipedia and Mwmbl. Broader research also checks Crossref, Hacker News and the Internet Archive. Sites can see your IP and search terms. Keep sensitive details out of searches.");
+    const bar=grid(body,"flow-actions");
+    button(bar,webOn()?"Pause searches":"Enable searches",()=>{
+      background?.cancel();study.cancel();localStorage.setItem(webKey,webOn()?"off":"on");webSettings();
+    },"flow-link");
+    button(bar,"Done",start,"flow-link");
+    button(bar,"Independent study",studyPanel,"flow-link");
+    const rows=state.lab.library.filter(OrbWeb.isAuto);
+    add(body,"small",rows.length+" saved web results. These are unverified excerpts in your local Library and backups. Older results refresh when you ask again.");
+    const topics=[...new Set(rows.map(r=>r.topic))];
+    for(const term of topics){
+      const item=add(body,"div","","flow-evidence");
+      add(item,"strong",term);
+      const group=grid(item,"flow-actions");
+      button(group,"Read",()=>showWeb(term,false,{term},OrbWeb.recall(state.lab.library,term)),"flow-link");
+      const forget=button(group,"Forget",()=>{
+        if(!confirm("Forget automatically saved results for “"+term+"” on this device?"))return;
+        saveChange(s=>{s.lab.library=s.lab.library.filter(r=>!OrbWeb.same(r,term));},forget);
+        study.train();lastWeb=null;lastAnswer="";recent.length=0;webSettings();
+      },"flow-link");
+    }
+  }
+  function showWeb(q,spoken,req,data,note=""){
+    if(!data?.rows.length)return;
+    const answer=OrbWeb.answer(data,req.fact,date());
+    lastWeb=data;
+    stopForAction();
+    talkReply(q,{subject:data.saved?"Web memory":data.exact?"Wikipedia":"Search results",
+      answer,web:data,request:req,note,pause:false},spoken&&!document.hidden);
+  }
+  function webReply(q,spoken,req,refresh=false){
+    const term=req.term;
+    const old=OrbWeb.recall(state.lab.library,term);
+    const paused=!webOn(),offline=navigator.onLine===false;
+    previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";lastWeb=null;
+    if(old&&(offline||paused||!refresh&&OrbWeb.recent(old,date())&&(!req.broad||old.rows.length>=3))){
+      showWeb(q,spoken,req,old,offline?"Offline copy":paused?"Search paused":"");return;
+    }
+    if(offline||paused){
+      talkReply(q,{subject:"Web memory",answer:offline?"You're offline and I have no saved answer for that topic.":"Automatic searches are paused. Open Web memory to turn them on.",pause:true},spoken);return;
+    }
+    input.value="";input.blur();buttons();panel("flow-open","Searching the web");
+    const message=add(body,"div","","flow-answer");
+    add(message,"h2",term);
+    const status=add(message,"p",req.broad?"Checking the web, discussions, archives and papers…":"Checking Wikipedia and the web…");
+    status.setAttribute("role","status");
+    const bar=grid(body,"flow-actions"),choices=grid(body,"flow-actions");
+    const task=new AbortController();
+    closeTask=()=>task.abort();
+    const active=()=>!task.signal.aborted&&message.isConnected;
+    button(bar,"Cancel",()=>{stopForAction();clearTopic();},"flow-link");
+    button(bar,"Edit",()=>{
+      stopForAction();clearTopic();input.value=q;input.focus();editing();input.setSelectionRange(q.length,q.length);
+    },"flow-link");
+    function finish(data){
+      if(!active()||!webOn())return;
+      let saved=false;
+      try{
+        if(persistent){
+          const changes={lab:{library:state.lab.library}};
+          if(OrbWeb.remember(changes,data,date())){
+            update(s=>{s.lab.library=changes.lab.library;});saved=true;study.train();
+          }
+        }
+      }catch{/* Still present the cited result if this device cannot save it. */}
+      showWeb(q,spoken,req,data,saved?"Saved on this device":"Couldn’t save this result. Check storage and Library space.");
+    }
+    function failed(reason){
+      if(!active())return;
+      if(old){showWeb(q,spoken,req,old,reason+" Showing your saved copy.");return;}
+      status.textContent=reason;
+      button(bar,"Retry",()=>webReply(q,spoken,req,true),"flow-link");
+    }
+    OrbWeb.investigate(req,task.signal).then(result=>{
+      if(!active())return;
+      if(result.choices.length){
+        status.textContent="Which person did you mean?";
+        for(const row of result.choices)button(choices,row.title,()=>{
+          finish({...result,exact:true,term:row.title.slice(0,64),rows:[{...row,provider:"Wikipedia"}]});
+        },"flow-link");
+        return;
+      }
+      if(old?.exact&&!result.exact&&result.failed.includes("Wikipedia")){
+        failed("Wikipedia was unavailable.");return;
+      }
+      if(result.rows.length){finish(result);return;}
+      failed(result.failed.length?"Some sources were unavailable and I couldn’t verify a match.":"No close matches. Try another spelling or fewer words.");
+    }).catch(()=>failed("I couldn’t reach the search services."));
+  }
+  function publicAnswer(q,spoken,directOnly=false){
+    const request=OrbWeb.request(q);
+    if(taught(q)||state.teaching.some(x=>Neural.clean(x.phrase)===Neural.clean(q)))return false;
+    const proof=study.ask(q,methods.get);
+    if(proof){
+      lastWeb={term:"Reasoning",rows:proof.rows,failed:[],proof:true};
+      talkReply(q,{subject:"Reasoning",answer:proof.answer,web:lastWeb,
+        note:"From saved Wikidata claims · check the links before relying on them."},spoken);
+      return true;
+    }
+    const phrase=q.trim().replace(/[.!?]+$/,"").match(/^(?:what did you learn about|what|which|tell me about|explain) (.+)$/i);
+    if(phrase&&!request?.person&&!request?.fact&&OrbWeb.permitted(phrase[1])&&
+       !OrbWeb.recall(state.lab.library,request?.term||phrase[1])){
+      const data=study.find(request?.term||phrase[1]);
+      if(data&&(OrbWeb.recent(data,date())||!webOn()||navigator.onLine===false)){
+        showWeb(q,spoken,{term:data.term},data,"Related study · check the source");return true;
+      }
+    }
+    if(!request){
+      if(!directOnly&&phrase&&OrbWeb.permitted(phrase[1])&&/^(?:what|which) (?:turns|converts|produces|causes|uses|creates|makes|transforms|generates)\b/i.test(q)){
+        webReply(q,spoken,{term:phrase[1],broad:true});return true;
+      }
+      return false;
+    }
+    if(directOnly&&!request.direct&&!OrbWeb.recall(state.lab.library,request.term))return false;
+    webReply(q,spoken,request);return true;
+  }
+  function webFollow(q,spoken){
+    const text=q.trim().replace(/[.!?]+$/,"");
+    if(/^(?:reasoning lab|show (?:me )?(?:your )?(?:algorithms|reasoning methods))$/i.test(text)){methodPanel();return true;}
+    if(/^(?:invent (?:an? )?(?:new )?(?:reasoning )?(?:algorithm|method)|run (?:a |the )?(?:reasoning )?experiment)$/i.test(text)){methodPanel(true);return true;}
+    const proposal=MethodAnswers.answer(text,methods.get,methods.operation);
+    if(proposal){
+      lastWeb=null;previous=null;conversation={};lastSale=null;continuing=false;
+      talkReply(q,proposal,spoken);return true;
+    }
+    if(/^(?:web memory|internet settings|search settings)$/i.test(text)){webSettings();return true;}
+    if(/^(?:independent study|study progress|what have you (?:learned|learnt)|what did you study)$/i.test(text)){studyPanel();return true;}
+    if(/^(?:what (?:will|should|would) you (?:study|research|learn) next|what are you (?:studying|researching))$/i.test(text)){
+      const progress=study.status();
+      talkReply(q,{subject:"Research plan",answer:(progress.paused||!webOn()?"Study is paused. ":"")+"My next lead is "+progress.next+"."},spoken);return true;
+    }
+    const recall=text.match(/^(?:what did you (?:find|learn) about|saved research on|search my sources for) (.+)$/i);
+    if(recall){
+      const data=OrbWeb.recall(state.lab.library,recall[1])||OrbWeb.related(state.lab.library,recall[1]);
+      if(data){showWeb(q,spoken,{term:data.term},data);return true;}
+      const learned=study.find(recall[1]);
+      if(learned){showWeb(q,spoken,{term:learned.term},learned,"From independent study");return true;}
+    }
+    if(!lastWeb)return false;
+    const kind=/^how old (?:is|was) (?:he|she|this person)$/i.test(text)?"age":
+      /^when was (?:he|she|this person) born$/i.test(text)?"birth":"";
+    if(kind){
+      showWeb(q,spoken,{term:lastWeb.term,fact:kind},lastWeb,"From the same source");return true;
+    }
+    if(/^(?:sources|show (?:me )?(?:your |the )?sources|what else did you find)$/i.test(text)){
+      const answer=lastWeb.rows.map((v,i)=>(i+1)+". "+v.title).join("\n");
+      talkReply(q,{answer,subject:"Sources",web:lastWeb,request:{term:lastWeb.term}},spoken);return true;
+    }
+    lastWeb=null;return false;
+  }
+  function saveChange(stateChange,el,done="Saved on this device"){
+    stopForAction();
+    if(!el.isConnected||el.disabled)return;
+    if(!persistent)throw Error("Storage is unavailable on this device.");
+    update(stateChange);
+    el.disabled=true;el.textContent=done;
+  }
+  function sourceCard(parent,title,excerpt,url){
+    const item=add(parent,"div","","flow-evidence");
+    const safe=Lab.validURL(url);
+    if(safe){
+      const a=add(item,"a",title);
+      a.href=safe.href;a.target="_blank";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer";
+    }else add(item,"strong",title);
+    add(item,"p",excerpt);
+    return item;
+  }
+  let watch=false,lastCheck="";
+  function checkBusiness(){
+    if(!watch||document.hidden)return;
+    const stamp=state.revision+"@"+date();
+    if(lastCheck===stamp)return;
+    lastCheck=stamp;
+    const next=OrbAssistant.review(state.lab.ledger,date())[0];
+    if(next?.priority>=2)toast("Business watch found an item to review. Ask for Business watch.");
+  }
+  function extras(r,bar){
+    if(r.method){
+      const detail=add(body,"details","","flow-evidence");
+      add(detail,"summary","How I solved it");
+      add(detail,"p",r.method);
+      button(detail,"Reasoning lab",()=>methodPanel(),"flow-link");
+    }
+    if(r.web){
+      const data=r.web;
+      const saved=data.saved?"Saved "+data.saved:r.note;
+      add(body,"small",[saved,data.saved?r.note:"",data.failed.length?"Unavailable · "+data.failed.join(", "):""].filter(Boolean).join(" · "));
+      const list=add(body,"details","","flow-evidence");
+      add(list,"summary",data.rows.length+" "+(data.rows.length===1?"source":"sources")+" · "+Lab.origin(data.rows[0].url));
+      for(const row of data.rows){
+        const source=row.provider==="Wikipedia"?"Wikipedia contributors · CC BY-SA":row.provider+" · "+Lab.origin(row.url);
+        sourceCard(list,row.title,source+" · "+row.body,row.url);
+      }
+      add(list,"small","Search excerpts may be incomplete or out of date. Check originals before acting.");
+      if(!data.proof&&webOn()&&navigator.onLine!==false&&OrbWeb.permitted(data.term)){
+        button(bar,"Refresh",()=>{stopForAction();webReply(data.term,false,{...r.request,term:data.term},true);},"flow-link");
+      }
+      button(list,"Web memory",webSettings,"flow-link");
+    }
+    if(r.guide){
+      add(body,"small","Apple Shortcuts must already contain the shortcut. You approve each run. Say “share this” after an answer to choose an app.");
+      for(const sample of ["Who is Cristiano Ronaldo?","Run shortcut School timetable","Directions to Amsterdam Centraal","Remind me tomorrow at 9 am to review sales","Remember that my profit target is €500","Sell 40 at €25 cost €10 fixed €100","How many sales to hit my target?","Business watch","Research solar panels","Teach launch day means Friday"]){
+        button(body,sample,()=>{
+          stopForAction();input.value=sample;input.focus();editing();input.setSelectionRange(sample.length,sample.length);
+        },"flow-link");
+      }
+      add(body,"small","To teach a numerical pattern, save three examples with the same wording, like “Teach pack 2 boxes means 12 labels”. Then ask about a new quantity.");
+    }
+    if(r.shortcut){
+      const a=add(bar,"a","Run “"+r.shortcut+"”","flow-approve");
+      a.href="shortcuts://run-shortcut?name="+encodeURIComponent(r.shortcut);
+      a.onclick=stopForAction;
+      add(body,"small","Use the exact shortcut name on your iPhone. No conversation text is passed to the shortcut.");
+    }
+    if(r.destination){
+      button(bar,"Open Apple Maps",()=>{
+        stopForAction();
+        window.open("https://maps.apple.com/?daddr="+encodeURIComponent(r.destination),"_blank","noopener,noreferrer");
+      },"flow-link");
+    }
+    if(r.draft){
+      const eventId=crypto.randomUUID?.();
+      if(eventId)button(bar,"Calendar file · 15 min",()=>{
+        stopForAction();
+        saveFile("Auron.ics",OrbAssistant.calendar(r.draft,eventId,new Date()),"text/calendar;charset=utf-8");
+        toast("Open Auron.ics to review it in Calendar.");
+      },"flow-link");
+    }
+    if(r.share){
+      add(body,"p",r.share,"flow-reply");
+      if(navigator.share)button(bar,"Choose app",async()=>{
+        stopForAction();
+        try{await navigator.share({text:r.share});}catch(e){if(e.name!=="AbortError")throw e;}
+      },"flow-link");
+      if(navigator.clipboard?.writeText)button(bar,"Copy reply",async()=>{
+        stopForAction();await navigator.clipboard.writeText(r.share);toast("Copied.");
+      },"flow-link");
+    }
+    if(r.note||r.lesson){
+      for(const old of r.old||[])add(body,"p","Previous · "+old.text,"flow-reply");
+      if(r.prior)add(body,"p","Previous · "+r.prior.text,"flow-reply");
+      add(body,"p",r.note?r.note.text:r.lesson.question+" → "+r.lesson.text,"flow-reply");
+      const save=button(bar,r.old?.length?"Archive old & save":r.prior?"Replace answer":r.note?"Save memory":"Learn answer",
+        ()=>saveChange(s=>OrbAssistant.apply(s,r),save),"flow-link");
+      button(bar,"Cancel",()=>{stopForAction();clearTopic();},"flow-link");
+    }
+    for(const n of r.moreNotes||[])add(body,"p",n.date+" · "+n.text,"flow-reply");
+    for(const s of r.sources||[])sourceCard(body,s.claim,s.body,s.source);
+    if(r.rows){
+      const monitor=button(bar,watch?"Stop watching":"Watch while open",()=>{
+        stopForAction();watch=!watch;lastCheck="";
+        monitor.textContent=watch?"Stop watching":"Watch while open";
+        if(watch)checkBusiness();
+      },"flow-link");
+      button(bar,"Profit Engine",()=>{stopForAction();profitEngine("",state.book.currency,"");},"flow-link");
+      add(body,"small","Compared with the preceding 7 days, using your recorded entries. Watching checks for changes while Auron is visible and stops on reload.");
+      for(const [i,row] of r.rows.entries()){
+        if(i)add(body,"p",row.name+" · "+row.code+". "+row.summary+" "+row.task,"flow-reply");
+        const draft=button(body,"Plan review · "+row.name+" "+row.code,()=>{
+          stopForAction();
+          const now=new Date(Date.now()+60*60*1000);
+          const when=new Date(+now-now.getTimezoneOffset()*60000).toISOString().slice(0,16);
+          const what=(row.name+" · "+row.code+" · "+row.task).slice(0,180);
+          talkReply("Plan review",{subject:"Review draft",heading:what,answer:"In Auron at "+when.replace("T"," at ")+". Tap Save to confirm.",draft:{what,when,done:false}},false);
+        },"flow-link");
+      }
+    }
+  }
+  function talkReply(q,r,spoken=true){
+    input.value="";input.blur();buttons();
+    panel("flow-open",r.subject||"Conversation");
+    const message=add(body,"div","","flow-answer");message.setAttribute("role","status");
+    if(r.heading)add(message,"h2",r.heading);
+    add(message,"p",r.answer,"flow-reply");
+    const bar=grid(body,"flow-actions");
+    const text=(r.heading?r.heading+". ":"")+r.answer;
+    const play=label(button(bar,"",()=>say(text,play,false,q),"flow-speak","sound"),"Read aloud");
+    if(r.draft){
+      const draft=r.draft;
+      const save=button(bar,"Save reminder",()=>{
+        stopAudio();
+        if(!save.isConnected||save.disabled)return;
+        if(!persistent)throw Error("Storage is unavailable. The reminder hasn’t been saved.");
+        if(draft.when<=nowLocal())throw Error("That time has passed. Ask for a new reminder.");
+        if(!state.lab.reminders.some(x=>x.when===draft.when&&x.what===draft.what&&!x.done))
+          update(s=>s.lab.reminders.push({...draft}));
+        save.textContent="Saved";save.disabled=true;
+        message.querySelector("p").textContent="Saved in Auron for "+draft.when.replace("T"," at ")+". Reminders appear while the app is open.";
+      },"flow-link");
+    }
+    extras(r,bar);
+    if(!r.repeat&&!r.share){rememberTurn(q,text);lastAnswer=text;}
+    if(spoken)heardText(q,text,play,!r.draft&&!r.pause);
+  }
+  function respondToVoice(words){
+    const {text:q,review}=wording.transcript(words);
+    if(!q){voiceError(Error("I couldn’t make that out. Tap the mic to try again."));return;}
+    const clean=wording.clean(q);
+    if(wording.stop(clean)){start();return;}
+    if(review){reviewHeard(q);return;}
+    if(!clean||/^(?:hi|hello|hey|you there|are you there|hey there)$/.test(clean)){
+      talkReply(q,{answer:"I’m here. What’s on your mind?"});return;
+    }
+    if(assisted(q,true))return;
+    if(wording.risky(clean)){
+      talkReply(q,{subject:"Review",answer:"I haven’t taken any action. I can check information and prepare a plan here. Changes and outside actions need your review.",pause:true});return;
+    }
+    if(publicAnswer(q,true,true))return;
+    if(/^(?:say (?:that|it) again|repeat(?: that)?|what did you say)$/.test(clean)&&lastAnswer){
+      talkReply(q,{answer:lastAnswer,repeat:true});return;
+    }
+    if(replyVoice.selected()==="human"){
+      const answer=humanSmallTalk(clean);
+      if(answer){talkReply(q,{answer});return;}
+    }
+    if(/^(?:what can you do|help|what can i (?:ask|say)|how does this work)$/.test(clean)){
+      talkReply(q,{answer:"I can plan your time, compare ideas, estimate profit or draft a reminder. Tell me what you’re working on."});return;
+    }
+    if(previous?.trial&&/^(?:what (?:should|do) i (?:say|ask)(?: them)?|give me (?:a |the )?pitch|pitch it)$/.test(clean)){
+      talkReply(q,{subject:"Buyer pitch",answer:previous.trial.pitch});return;
+    }
+    if(previous?.steps?.length&&/^(?:what(?:'s| is) next|what (?:should|do) i do (?:first|next)|first step|next(?: step)?|and then|then what|day [123]|(?:show|tell) me (?:the )?steps)$/.test(clean)){
+      if(/^day [123]$/.test(clean))stepIndex=Number(clean.at(-1))-1;
+      else if(/first|steps$/.test(clean))stepIndex=0;
+      const step=previous.steps[stepIndex];
+      if(step)stepIndex++;
+      talkReply(q,{subject:previous.subject,answer:step?step.label+" Allow "+step.minutes+" minutes.":humanLines.finish});return;
+    }
+    const reminder=wording.reminder(clean,nowLocal());
+    if(reminder){talkReply(q,reminder);return;}
+    const task=wording.task(clean,tasks,previous);
+    if(task){run(task,q,"english");return;}
+    if(lastSale){
+      const a=Dialogue.adjust(lastSale,wording.saleChange(clean));
+      if(a?.sale){run({kind:"sale",sale:a.sale},q,"english",a.answer);return;}
+    }
+    // Call only pure readers. In particular, never dispatch spoken content
+    // through ask(), saved command mappings or approval buttons.
+    const today=date();
+    const r=Quantities.solve(clean,conversation)||
+      SoulXVI.respond(state,clean,conversation.ctx23,today)||
+      Soul.respond(clean,state,conversation,today)||
+      Dialogue.respond(clean,state,conversation,today)||
+      ReasonIV.solve(clean,conversation)||ReasonIII.solve(clean,conversation);
+    if(r?.unknown&&publicAnswer(q,true))return;
+    if(r?.answer&&typeof r.answer==="string"){
+      previous=null;lastSale=null;SoulXVI.carry(r,conversation);conversation=r;
+      const subject=r.label==="Local calculation"?"Calculation":r.lesson?"Knowledge":r.sale?"Profit estimate":r.topic==="decision"?"Business":"Conversation";
+      talkReply(q,{subject,answer:r.answer,heading:r.heading});return;
+    }
+    const local=Sage.ask(state,clean,today);
+    if(local?.answer&&local.type!=="unknown"){
+      talkReply(q,{subject:"Your sources",answer:local.answer});return;
+    }
+    if(!publicAnswer(q,true))talkReply(q,{answer:"I couldn’t connect that to a task or a saved answer. Could you put it another way?"});
+  }
+  function voiceError(error){
+    if(!canListen()||error.name==="AbortError")return;
+    panel("flow-open","Voice");
+    add(body,"h2","Voice paused");
+    add(body,"p",error.message||"Try a shorter question.");
+    button(body,"Voice settings",voiceOptions,"flow-link");buttons();
+  }
+  function handleWake(){
+    const request=wake.consume();
+    wakeRoute(request,{
+      visible:()=>!document.hidden,
+      available:()=>workspace.hidden&&!speech&&!recorder&&!input.value.trim()&&
+        document.activeElement!==input&&controls.hidden&&(document.body.classList.contains("idle")||branch.hidden||home.classList.contains("wake-guide")),
+      ready:()=>!!wake.current(),
+      english:()=>preferences().mode==="english",
+      setup:reason=>{
+        if(document.body.classList.contains("idle"))expand(false);
+        if(reason==="voice")outputOptions();else wakeGuide(reason);
+      },
+      listen:()=>{
+        $("#phone-hint").hidden=true;
+        if(document.body.classList.contains("idle"))expand(false);
+        talk().catch(voiceError);
+      },
+      blocked:()=>toast("Finish this turn before using Hey Auron.")
+    });
+  }
+  function wakeGuide(step="choose"){
+    stopAudio();clearTimeout(followTimer);input.blur();panel("flow-setup","iPhone  ·  iOS 18+");buttons();
+    home.classList.add("wake-guide");
+    $("#phone-hint").hidden=true;
+    const title=text=>add(body,"h2",text),p=text=>add(body,"p",text),hint=text=>add(body,"small",text);
+    function link(parent,text,url){
+      const a=add(parent,"a",text);a.href=url;a.rel="noopener noreferrer";a.target="_blank";
+    }
+    function actions(...list){
+      const bar=grid(body,"flow-actions");
+      for(const [text,fn] of list)button(bar,text,typeof fn==="function"?fn:()=>wakeGuide(fn),"flow-link");
+    }
+    function steps(...items){
+      const ol=add(body,"ol");
+      for(const item of items)add(ol,"li",item);
+    }
+    async function copyHere(value,success){
+      const target=body.querySelector("h2");
+      body.querySelector("textarea")?.remove();
+      try{
+        await navigator.clipboard.writeText(value);
+        if(target.isConnected)toast(success);
+      }catch{
+        if(!target.isConnected)return;
+        const field=add(body,"textarea");field.readOnly=true;field.value=value;
+        field.setAttribute("aria-label","Select all and copy");
+        field.focus();field.select();field.setSelectionRange(0,value.length);
+        field.scrollIntoView({block:"nearest"});
+        toast("Choose Select All, then Copy.");
+      }
+    }
+    function vocal(name){
+      title("Teach your iPhone");
+      steps("Run “"+name+"” once while unlocked. Allow the permissions you expect.",
+        "Go to Settings → Accessibility → Vocal Shortcuts → Set Up or Add Action.",
+        "Select “"+name+"” under Shortcuts. Enter “Hey Auron” and repeat it when prompted.");
+      p("Say “Hey Auron”. Wait for "+(name==="Ask Auron"?"the dictation tone":"Listening… in Safari")+" before your question.");
+      hint("iPhone listens for the phrase on device until you turn off Vocal Shortcuts. Other voices may trigger it. ");
+      link(body.lastElementChild,"Apple’s guide","https://support.apple.com/guide/iphone/use-vocal-shortcuts-iph7f242ea2c/ios");
+      actions(["Test it",name==="Ask Auron"?"test":"test-orb"],["Back",name==="Ask Auron"?"shortcut":"url"]);
+    }
+    if(step==="script"){
+      title("Save the local script");
+      p("Install the free ");link(body.lastElementChild,"Scriptable app","https://apps.apple.com/app/id1405459188");
+      body.lastElementChild.append(" on your iPhone. Copy Auron’s code below.");
+      actions(["Copy script",()=>copyHere(readShortcut(shortcutBytes),"Script copied. Paste it in Scriptable.")]);
+      steps("In Scriptable, tap + and paste the script into the editor.",
+        "Name it Auron and tap Done. Return here for the next step.");
+      hint("This copy works without an API. Repeat this step to update the script.");
+      actions(["Next","shortcut"],["Back","choose"]);
+    }else if(step==="shortcut"){
+      title("Create “Ask Auron”");
+      p("In Apple Shortcuts, tap +, name it Ask Auron and add these actions in order.");
+      steps("Dictate Text · English · stop after a pause.",
+        "Run Script from Scriptable · choose Auron. Set Parameter to Dictated Text. Leave Run in App off if shown.",
+        "Speak Text · select the result of Run Script. Pick a downloaded British voice such as Daniel if available.");
+      hint("For a time and battery check with no dictation, skip the first action and leave Parameter empty.");
+      actions(["Next","phrase"],["Back","script"]);
+    }else if(step==="phrase"||step==="orb-phrase"){
+      vocal(step==="phrase"?"Ask Auron":"Open Auron");
+    }else if(step==="test"||step==="test-orb"){
+      const local=step==="test";
+      title("Try it hands-free");
+      p("Close Auron. Say “Hey Auron”, pause, then ask “What’s fifteen percent of eighty?” Listen for “twelve”.");
+      if(local){
+        p("Test again with Airplane Mode on and Wi-Fi off, then with the screen locked. Restore your connection afterwards.");
+        hint("Apple Dictation may use the internet. Use the no-dictation version for a fixed briefing if offline questions fail. iOS can require an unlock even for shortcuts.");
+      }else{
+        p("Safari needs the same device, browser profile and voice pack that made your link. iOS may ask you to unlock or tap the mic.");
+        hint("Delete the shortcut and revoke its link here to disable this method.");
+      }
+      actions(["Done",start],["Back",local?"phrase":"orb-phrase"]);
+    }else if(step==="url"){
+      title("Create “Open Auron”");
+      steps("In Apple Shortcuts, tap + and name it Open Auron.",
+        "Add URL. Paste your private link in the URL field.",
+        "Add Open URLs. It should use the URL above. Run it in Safari.");
+      hint("Only the voice launcher opens. Auron never takes commands from the link.");
+      actions(["Next","orb-phrase"],["Back","orb"]);
+    }else if(step==="orb"||step==="inactive"){
+      title(step==="inactive"?"This link is inactive":"Wake the full orb");
+      p("Use regular Safari on the iPhone. Enable English voice here and allow the mic first. The Home Screen app can have separate storage.");
+      if(preferences().mode!=="english"){
+        hint("After testing speech, return via … → Hey Auron → Full orb.");
+        actions(["Set up voice",voiceOptions],["Back","choose"]);
+      }else{
+        hint("Your private link lets this Safari profile start listening when opened. Don’t share it. Apple may still require an unlock or a tap.");
+        actions([wake.current()?"Copy private link":"Enable & copy link",async()=>{
+          const address=wake.link();
+          wakeGuide("url");await copyHere(address,"Private link copied.");
+        }],["Back","choose"]);
+      }
+      if(wake.current())actions(["Revoke link",()=>{wake.revoke();wakeGuide("choose");toast("Voice link revoked.");}]);
+    }else{
+      title("Hey Auron");
+      p("Let your iPhone listen for the wake phrase. Choose what happens next.");
+      actions(["Quick answers","script"],["Full orb","orb"]);
+      p("Quick answers use Apple Shortcuts and free Scriptable while Auron is closed. Ask about math, study plans or profit estimates. Private records stay in the orb.");
+      hint("Full orb opens Safari and listens locally. iOS can require an unlock for either option. Apple Dictation may use the internet for quick answers.");
+      if(preferences().mode==="english"){
+        actions(["Listen here for 5 minutes",()=>talk(false,null,true)]);
+        hint("Optional while this screen is visible. Say “Hey Auron” on its own and wait for Listening. Similar names can wake me too. Tap Stop to end.");
+      }
+      if(wake.current())actions(["Revoke voice link",()=>{wake.revoke();wakeGuide();toast("Voice link revoked.");}]);
+    }
+    body.scrollTop=0;
+  }
+  function outputOptions(){
+    stopAudio();clearTimeout(followTimer);input.blur();panel("flow-setup","Playback  ·  On device");buttons();
+    $("#phone-hint").hidden=true;
+    add(body,"h2","Auron’s voice");
+    const wrap=add(body,"label","Voice","reply-choice"),picker=add(wrap,"select");
+    const detail=add(body,"small");
+    const prefs=grid(body,"reply-prefs");
+    let download=null;
+    const delivery=select(prefs,"spoken-delivery","Delivery",{
+      auto:"Automatic",gentle:"Reassuring",firm:"Firm",proud:"Encouraging",neutral:"Even",dry:"Dry wit"
+    },replyVoice.delivery());
+    delivery.onchange=()=>{stopAudio();replyVoice.setDelivery(delivery.value);};
+    const speed=select(prefs,"spoken-pace","Pace",{0.85:"Relaxed",1:"Balanced",1.17:"Brisk"},String(voicePace()));
+    speed.onchange=()=>{stopAudio();localStorage.setItem(paceKey,speed.value);};
+    function refresh(){
+      picker.replaceChildren();
+      add(picker,"option","Auron · Human Voice").value="human";
+      add(picker,"option","Auron · Expressive").value="expressive";
+      add(picker,"option","Auron · British butler").value="british";
+      add(picker,"option","Auron · Classic").value="classic";
+      for(const v of replyVoice.installed())add(picker,"option",v.name+" · "+v.lang).value="device:"+v.voiceURI;
+      picker.value=replyVoice.selected();
+      if(picker.selectedIndex<0)picker.value="british";
+      const acted=picker.value==="expressive",human=picker.value==="human";
+      save.hidden=!human;
+      delivery.parentElement.hidden=!(human||acted||picker.value==="british");
+      const dry=delivery.querySelector('option[value="dry"]');
+      dry.hidden=dry.disabled=!human;
+      delivery.value=replyVoice.delivery();
+      detail.textContent=human
+        ?"A warm British voice. Automatic follows your words. Auron saves up to "+replyVoice.humanMb+" MB on this device. New replies can take several seconds."
+        :acted
+        ?"A British voice with more range. First play saves about "+replyVoice.expressiveMb+" MB. Each new line can take several seconds."
+        :picker.value==="british"?"A quicker British voice. First play saves about "+replyVoice.mb+" MB. Try Expressive for more emphasis."
+        :picker.value==="classic"?"The original Northern English voice. First play saves about "+replyVoice.classicMb+" MB."
+        :"Your device marks this voice as local. iPhone Shortcuts has its own Speak Text voice setting.";
+    }
+    picker.onchange=()=>{
+      stopAudio();progress.hidden=true;progress.textContent="";
+      replyVoice.choose(picker.value);refresh();
+    };
+    const bar=grid(body,"flow-actions");
+    const play=button(bar,"Preview voice",()=>{
+      if(speech){stopAudio();return;}
+      replyVoice.choose(picker.value);
+      if(picker.value==="human"){
+        speak(humanLines[delivery.value]||humanLines.auto,play);
+        return;
+      }
+      const hour=new Date().getHours();
+      const greeting=hour<12?"Good morning":hour<18?"Good afternoon":"Good evening";
+      const samples={
+        firm:"I'd check those figures again before you risk your money.",
+        gentle:"You’ve been looking after everyone else. Who’s been looking after you?",
+        proud:"You did it, sir. You earned every bit of that.",
+        neutral:greeting+", sir. Shall we look at the numbers?",
+        auto:"You don’t have to prove anything to me."
+      };
+      const acted=picker.value==="expressive"||picker.value==="british";
+      speak(acted?samples[delivery.value]:greeting+", sir. Take your time. We’ll work it out together.",play);
+    },"flow-link");
+    button(bar,"Done",start,"flow-link subtle");
+    const progress=add(body,"small");
+    progress.id="reply-progress";progress.setAttribute("role","status");progress.hidden=true;
+    const save=button(body,"Save voice offline",async()=>{
+      if(download){download.abort();return;}
+      stopAudio();
+      const task=download=new AbortController();
+      picker.disabled=play.disabled=true;
+      save.textContent="Cancel download";progress.hidden=false;
+      progress.textContent="Checking voice files…";
+      try{
+        await replyVoice.prepareHuman(task.signal,n=>{
+          progress.textContent=n<100?"Saving voice · "+n+"%":"Preparing voice…";
+        });
+        if(!task.signal.aborted)progress.textContent="Human Voice is ready offline.";
+      }catch(e){
+        progress.textContent=task.signal.aborted?"Download paused. Saved parts will be reused.":e.message;
+      }finally{
+        picker.disabled=play.disabled=false;download=null;save.textContent="Save voice offline";
+      }
+    },"flow-link");
+    refresh();
+    button(body,"Microphone settings",voiceOptions,"flow-link");
+    const note=add(body,"small","Voice choice stays on this device. If the British pack can’t start, Auron tries an installed local voice. ");
+    const a=add(note,"a","Voice credits");a.href="/BUTLER-NOTICES.txt";a.rel="noopener noreferrer";a.target="_blank";
+    const list=window.speechSynthesis;
+    list?.addEventListener?.("voiceschanged",refresh);
+    closeTask=()=>{download?.abort();list?.removeEventListener?.("voiceschanged",refresh);};
+  }
+  function voiceOptions(){
+    stopAudio();clearTimeout(followTimer);input.blur();panel("flow-setup","English · On device");buttons();
+    const pref=preferences(),enabled=pref.mode==="english";
+    add(body,"h2",enabled?"Voice settings":"Talk to Auron");
+    add(body,"p",enabled?"Audio stays on this device. Public topics can be searched online. Tap the orb to end a conversation.":
+      "Save English recognition once. Speak normally, even offline. Your audio stays here.");
+    button(body,"Voice & preview",outputOptions,"flow-link");
+    if(replyVoice.selected()==="british")add(body,"small","British butler · "+replyVoice.mb+" MB saved on first playback.");
+    if(replyVoice.selected()==="expressive")add(body,"small","Expressive · "+replyVoice.expressiveMb+" MB saved on first playback.");
+    if(replyVoice.selected()==="human")add(body,"small","Human Voice · up to "+replyVoice.humanMb+" MB. Check offline playback in Voice & preview.");
+    if(replyVoice.selected()==="classic")add(body,"small","Classic · "+replyVoice.classicMb+" MB saved on first playback.");
+    function choice(title,checked,name){
+      const label=add(body,"label","","tap-setting");
+      const box=add(label,"input");box.type="checkbox";box.checked=checked;
+      add(label,"span",title);
+      box.onchange=()=>{if(enabled)savePrefs({...preferences(),[name]:box.checked});};
+      return box;
+    }
+    const tap=choice("Listen when I tap the orb",pref.orb,"orb");
+    const follow=choice("Listen for 8 seconds after each reply",pref.follow,"follow");
+    const bar=grid(body,"flow-actions");
+    button(bar,enabled?"Start talking":"Enable voice · "+dictation.mb+" MB",
+      ()=>talk(false,{mode:"english",orb:tap.checked,follow:follow.checked}),"flow-link");
+    if(enabled){
+      button(bar,"Remove voice",async()=>{
+        if(!confirm("Remove English recognition, the British voice and any private voice link? Your other data will stay."))return;
+        wake.revoke();savePrefs({mode:"type",follow:false,orb:false});
+        await Promise.all([dictation.erase(),replyVoice.erase()]);clearTopic();buttons();toast("English packs removed.");
+      },"flow-link subtle");
+    }else button(bar,"Type instead",()=>{
+      if(pref.mode==="new")savePrefs({mode:"type",follow:follow.checked,orb:tap.checked});
+      clearTopic();input.focus();
+    },"flow-link subtle");
+    button(body,"Set up Hey Auron",()=>wakeGuide(),"flow-link");
+    const hint=add(body,"small","Nearby voices can trigger spoken answers. ");
+    const credits=add(hint,"a","Speech credits");credits.href="/VOICE-NOTICES.txt";
+    credits.rel="noopener noreferrer";credits.target="_blank";
+  }
+  async function talk(again=false,enable=null,waitForWake=false){
+    if(!canListen())return;
+    clearTimeout(followTimer);
+    stopAudio();
+    if(!enable&&preferences().mode!=="english"){voiceOptions();return;}
+    if(!isSecureContext||!navigator.mediaDevices?.getUserMedia){
+      voiceError(Error("Open the secure Auron app to use your microphone."));return;
+    }
+    if(!again)remaining=5;
+    else remaining--;
+    input.value="";input.blur();quiet();toggleMenu(false);
+    let status,details,context,session=null,active=true;
+    const controller=new AbortController();
+    const valid=()=>active&&recorder===cancel&&canListen();
+    function cancel(){
+      if(!active)return;
+      active=false;controller.abort();session?.cancel();
+      if(recorder===cancel)recorder=null;
+      home.classList.remove("capture","flow-wait");
+      $("#aura").style.removeProperty("--input-level");buttons();
+      if(!again&&home.classList.contains("flow-hear"))clearTopic();
+    }
+    function fail(e){if(!valid())return;cancel();voiceError(e);}
+    function show(text){
+      if(!valid())return;
+      if(again)input.placeholder=text;else status.textContent=text;
+    }
+    if(!again){
+      panel("flow-hear","English");
+      status=add(body,"h2","Starting voice…");status.setAttribute("role","status");
+      details=add(body,"p",enable?"Keep Auron open while I save the voice.":"");
+    }
+    recorder=cancel;buttons();label(mic,"Cancel voice");mic.replaceChildren(icon("stop"));
+    try{
+      // Unlock playback in the initiating iOS tap, before any async loads.
+      context=audioDevice();
+      await dictation.prepare(controller.signal,n=>show(n===100?"Starting voice…":(enable?"Saving voice · ":"Loading voice · ")+n+"%"));
+      if(!valid()){cancel();return;}
+      if(enable)savePrefs(enable);
+      show("Starting microphone…");if(details)details.textContent="";
+      session=captureEnglish({
+        device:navigator.mediaDevices,context,engine:dictation,visible:valid,followUp:again,
+        ready(){
+          home.classList.add("capture");
+          label(mic,"Stop listening");
+          show(waitForWake?"Say “Hey Auron”":again?"Listening for a follow-up…":"Listening…");
+          if(details)details.textContent=waitForWake?"Wait for “Listening…” before asking. On this screen for up to 5 minutes.":"Speak in English. Pause when you’re done.";
+        },
+        woke:waitForWake?()=>{
+          if(!valid())return;
+          show("Listening…");details.textContent="What’s on your mind?";
+        }:null,
+        level:x=>$("#aura").style.setProperty("--input-level",x.toFixed(2)),
+        partial:text=>{if(again)show(text||"Listening…");else details.textContent=text;},
+        thinking(){
+          home.classList.remove("capture");home.classList.add("flow-wait");
+          show("Thinking…");label(mic,"Cancel voice");
+        },
+        done:words=>{
+          if(!valid())return;
+          cancel();
+          try{respondToVoice(words);}catch(error){reviewHeard(wording.transcript(words).text,error.message);}
+        },
+        fail,
+        quiet(){if(!valid())return;cancel();if(!again)toast("Microphone off. Tap the mic to try again.");}
+      });
+    }catch(error){fail(error);}
+  }
+  function training(choice){
+    stopAudio();input.blur();panel("flow-setup","Voice shortcuts");buttons();
+    const rows=voices.read();
+    const options={...tasks.phrases};
+    for(const row of rows)if(row.query)options[row.command]=row.query;
+    if(lastRequest){
+      const slot=Object.keys(options).find(key=>options[key].toLowerCase()===lastRequest.toLowerCase())||
+        voices.slots.find(key=>!Object.hasOwn(options,key));
+      if(slot){options[slot]=lastRequest;choice??=slot;}
+    }
+    choice??=rows[0]?.command||"day";
+    const custom=voices.slots.includes(choice);
+    const picker=select(body,"orb-phrase","Choose a task",options,choice);
+    picker.setAttribute("aria-label","Choose a voice task");
+    const saved=rows.some(p=>p.command===choice);
+    const status=add(body,"p",saved?"Ready. Select Use shortcuts to listen for your saved phrases.":"Optional shortcuts use three short recordings. Choose Voice settings for natural English.");
+    status.setAttribute("role","status");
+    const tapLabel=add(body,"label","","tap-setting");
+    const tap=add(tapLabel,"input");tap.type="checkbox";tap.checked=rows.length?voices.auto():true;
+    add(tapLabel,"span","Listen once when I tap the orb");
+    tap.onchange=()=>{if(rows.length)try{voices.setTap(tap.checked);}catch(e){tap.checked=!tap.checked;report(e);}};
+    const bar=grid(body,"flow-actions");
+    if(rows.length)button(bar,"Use shortcuts",()=>{
+      stopAudio();savePrefs({mode:"shortcuts",orb:tap.checked,follow:false});clearTopic();buttons();listenOnce();
+    },"flow-link");
+    let samples=[],capturing=false;
+    const record=button(bar,saved?"Retrain":"Record 1 of 3",()=>{
+      if(capturing){stopAudio();restore();status.textContent="Recording stopped.";return;}
+      if(!persistent){status.textContent="Allow local storage before teaching a phrase.";return;}
+      capturing=true;picker.disabled=true;tap.disabled=true;forget.disabled=true;
+      status.textContent="Waiting for microphone access…";record.textContent="Stop";
+      capture({
+        ready:()=>status.textContent=custom?"Listening. Say your short phrase now.":"Listening. Say “"+tasks.phrases[choice]+"” now.",
+        done:row=>{
+          samples.push(row);
+          if(samples.length<3){status.textContent="Got it. Say it again after tapping Record.";restore();return;}
+          try{
+            voices.enroll(choice,samples,tap.checked,custom?options[choice]:undefined);
+            savePrefs({mode:"shortcuts",orb:tap.checked,follow:false});
+            training(choice);toast("Shortcut saved on this device.");
+          }catch(e){samples=[];restore();status.textContent=e.message;}
+        },
+        fail:e=>{restore();status.textContent=e.message;}
+      });
+    },"flow-link");
+    function restore(){
+      capturing=picker.disabled=tap.disabled=forget.disabled=false;
+      record.textContent="Record "+(samples.length+1)+" of 3";
+    }
+    const forget=button(bar,"Forget",()=>{
+      if(confirm("Forget this voice shortcut on this device?")){
+        voices.forget(choice);training(choice);
+      }
+    },"flow-link subtle");
+    forget.hidden=!saved;
+    add(body,"small",(custom?"This request and its sound pattern stay here. ":"Only the sound pattern stays here. ")+"Anyone nearby can trigger a spoken reply while listening.");
+    picker.onchange=()=>training(picker.value);
+    closeTask=()=>{samples=[];};
+  }
+  function explore(){
+    stopAudio();clearTopic();toggleMenu(false);
+    home.classList.add("exploring");map.hidden=false;drawBranches("");
+    requestAnimationFrame(connectBranches);
+  }
+  function init(){
+    Object.assign(paths,{more:"M5 12h.1M12 12h.1M19 12h.1",sound:"M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"});
+    branch=add(home,"section","","flow-branch");branch.id="flow-branch";branch.hidden=true;
+    branch.setAttribute("aria-label","Active subject");
+    line=add(branch,"div","","flow-thread");line.setAttribute("aria-hidden","true");
+    const ns="http://www.w3.org/2000/svg";
+    const wire=document.createElementNS(ns,"svg");wire.setAttribute("viewBox","0 0 144 32");
+    wire.setAttribute("preserveAspectRatio","none");
+    const arc=document.createElementNS(ns,"path");arc.setAttribute("d","M 0 16 C 47 -8, 92 40, 144 16");
+    arc.setAttribute("pathLength","1");wire.append(arc);line.append(wire);
+    add(line,"span");body=add(branch,"div","","flow-body");
+    more=label(button(form,"",()=>toggleMenu(controls.hidden),"icon","more"),"More options");
+    more.id="flow-more";more.setAttribute("aria-controls","shortcuts");form.prepend(more);
+    controls.hidden=true;
+    const guide=$("#guide");controls.append(guide);
+    const train=button(controls,"Voice shortcuts",()=>training(),"","mic");
+    controls.prepend(train);
+    controls.prepend(button(controls,"Voice settings",voiceOptions,"","sound"));
+    controls.prepend(button(controls,"Voice & preview",outputOptions,"","speak"));
+    controls.prepend(button(controls,"Hey Auron",()=>wakeGuide(),"","mic"));
+    controls.prepend(button(controls,"Ask Auron",()=>submit("assistant help"),"","paths"));
+    controls.prepend(button(controls,"Web memory",webSettings,"","paths"));
+    const topics=button(controls,"Explore subjects",explore,"","paths");
+    train.after(topics);
+    for(const [id,title] of [["index","All abilities"],["settings","Settings and backup"],["guide","Command guide"]]){
+      const el=$("#"+id);el.append(document.createTextNode(title));el.classList.remove("icon");
+    }
+    $("#local").append(document.createTextNode(" · Updates"));
+    button(controls,"Advanced voice",()=>voice(),"","speak");
+    controls.addEventListener("click",e=>{if(e.target.closest("button"))toggleMenu(false);});
+    document.addEventListener("pointerdown",e=>{
+      if(!controls.hidden&&!controls.contains(e.target)&&!more.contains(e.target))toggleMenu(false);
+    });
+    document.addEventListener("keydown",e=>{
+      if(e.key==="Escape"&&!controls.hidden){
+        e.stopImmediatePropagation();e.preventDefault();toggleMenu(false);more.focus();
+      }
+    },true);
+    input.oninput=editing;
+    input.addEventListener("focus",()=>{
+      if(recorder||speech)stopAudio();
+      if(!document.body.classList.contains("idle"))editing();
+    });
+    form.onsubmit=e=>{e.preventDefault();submit(input.value);};
+    mic.onclick=()=>{
+      try{
+        if(home.classList.contains("flow-setup")&&recorder){stopAudio();training();return;}
+        if(recorder){stopAudio();return;}
+        if(preferences().mode==="shortcuts")listenOnce();else talk();
+      }catch(e){issue(e);}
+    };
+    function leaveMic(){
+      clearTimeout(followTimer);remaining=0;
+      if(workspace.hidden)stopAudio();
+      dictation.dispose();
+      replyVoice.dispose();
+      if(workspace.hidden&&!home.classList.contains("wake-guide")&&(home.classList.contains("flow-setup")||home.classList.contains("flow-hear"))){
+        stopAudio();clearTopic();buttons();
+      }
+    }
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveMic();});
+    window.addEventListener("pagehide",leaveMic);
+    window.addEventListener("hashchange",handleWake);
+    setInterval(checkBusiness,60000);
+    const experiment=()=>{
+      if(document.hidden)methods.cancel();
+      else if(!study.status().paused)void methods.run();
+    };
+    setTimeout(experiment,3500);
+    setInterval(experiment,15*60000);
+    document.addEventListener("visibilitychange",experiment);
+    window.addEventListener("pagehide",methods.cancel);
+    background=makePublicStudy({store:()=>localStorage,
+      enabled:()=>persistent&&webOn()&&!document.hidden&&navigator.onLine!==false&&!navigator.connection?.saveData&&!study.status().paused,
+      receive:(nodes,entries)=>{study.usePublic(nodes);methods.usePublic(entries);}});
+    const checkStudy=()=>{
+      if(document.hidden){study.cancel();background.cancel();}
+      else {void background.check();void study.check();}
+    };
+    setTimeout(()=>{study.train();checkStudy();},8000);
+    setInterval(checkStudy,15*60000);
+    document.addEventListener("visibilitychange",checkStudy);
+    window.addEventListener("online",checkStudy);
+    window.addEventListener("pagehide",study.cancel);
+    window.addEventListener("pagehide",background.cancel);
+    document.addEventListener("visibilitychange",checkBusiness);
+    let saving=false,saved=false;
+    async function prepareDefault(){
+      if(saved||saving||document.hidden||preferences().mode==="type"||navigator.onLine===false||
+         replyVoice.selected()!=="human"||navigator.connection?.saveData)return;
+      saving=true;
+      try{await replyVoice.saveDefault(new AbortController().signal);saved=true;}
+      catch{/* Playback retries incomplete downloads and reports storage errors. */}
+      finally{saving=false;}
+    }
+    window.addEventListener("online",prepareDefault);
+    document.addEventListener("visibilitychange",prepareDefault);
+    setTimeout(prepareDefault,1200);
+    queueMicrotask(handleWake);
+    orb.setAttribute("aria-controls","flow-branch branches workspace");
+    reset();buttons();
+  }
+  return {open,reset,init,voices,clearVoice};
+})();

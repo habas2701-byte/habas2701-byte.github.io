@@ -1,0 +1,9 @@
+__pycache__/
+*.tar
+*.log
+.env*
+
+private-study/
+public-round.json.tmp
+dist/background.json
+*.backup.json

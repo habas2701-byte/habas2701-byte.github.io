@@ -1,0 +1,724 @@
+{
+ "format": "auron-exercises-1",
+ "time": 1798763722126,
+ "round": 2,
+ "graph": [
+  {
+   "id": "Q650241",
+   "name": "financial institution",
+   "term": "Financial institution",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q43229",
+     "organization"
+    ]
+   ]
+  },
+  {
+   "id": "Q43229",
+   "name": "organization",
+   "term": "Organization",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q106559804",
+     "person or organization"
+    ],
+    [
+     "P279",
+     "Q1639378",
+     "social system"
+    ],
+    [
+     "P279",
+     "Q854457",
+     "complex system"
+    ],
+    [
+     "P279",
+     "Q131085629",
+     "collective agent"
+    ],
+    [
+     "P31",
+     "Q134602570",
+     "type of agent"
+    ],
+    [
+     "P31",
+     "Q151885",
+     "concept"
+    ],
+    [
+     "P31",
+     "Q96116695",
+     "type of system"
+    ],
+    [
+     "P31",
+     "Q142836976",
+     "kind of functional complex"
+    ],
+    [
+     "P527",
+     "Q5",
+     "human"
+    ],
+    [
+     "P527",
+     "Q105764136",
+     "employees"
+    ],
+    [
+     "P361",
+     "Q16334295",
+     "group of humans"
+    ],
+    [
+     "P361",
+     "Q24229398",
+     "agent"
+    ],
+    [
+     "P2283",
+     "Q1471594",
+     "collective action"
+    ],
+    [
+     "P1535",
+     "Q56022801",
+     "by organization"
+    ]
+   ]
+  },
+  {
+   "id": "Q22687",
+   "name": "bank",
+   "term": "Bank",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q1416431",
+     "financial intermediary"
+    ],
+    [
+     "P279",
+     "Q730038",
+     "credit institution"
+    ],
+    [
+     "P279",
+     "Q6881511",
+     "enterprise"
+    ],
+    [
+     "P279",
+     "Q5260792",
+     "depository institution"
+    ],
+    [
+     "P2283",
+     "Q21073937",
+     "bank branch"
+    ],
+    [
+     "P366",
+     "Q837171",
+     "financial services"
+    ]
+   ]
+  },
+  {
+   "id": "Q1416431",
+   "name": "financial intermediary",
+   "term": "Financial intermediary",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q650241",
+     "financial institution"
+    ]
+   ]
+  },
+  {
+   "id": "Q730038",
+   "name": "credit institution",
+   "term": "credit institution",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q650241",
+     "financial institution"
+    ],
+    [
+     "P31",
+     "Q2135465",
+     "legal term or legal concept"
+    ]
+   ]
+  },
+  {
+   "id": "Q6881511",
+   "name": "enterprise",
+   "term": "Business enterprise",
+   "date": "2027-01-01",
+   "edges": [
+    [
+     "P279",
+     "Q4830453",
+     "business"
+    ],
+    [
+     "P279",
+     "Q783794",
+     "company"
+    ],
+    [
+     "P31",
+     "Q3409269",
+     "statistical unit"
+    ],
+    [
+     "P366",
+     "Q19862406",
+     "business activity"
+    ]
+   ]
+  }
+ ],
+ "recent": [
+  "Q650241",
+  "Q22687"
+ ],
+ "discovered": 2,
+ "results": {
+  "cost": {
+   "program": {
+    "start": 0,
+    "expr": [
+     "+",
+     "prior",
+     "value"
+    ],
+    "keep": "lower",
+    "loop": "frontier"
+   },
+   "failure": null,
+   "lineage": [],
+   "replay": [
+    4203067857,
+    3391313588
+   ]
+  },
+  "capacity": {
+   "program": {
+    "start": 1000000000,
+    "expr": [
+     "min",
+     "prior",
+     "value"
+    ],
+    "keep": "higher",
+    "loop": "frontier"
+   },
+   "failure": null,
+   "lineage": [],
+   "replay": [
+    1655417084,
+    207229571
+   ]
+  },
+  "reliability": {
+   "program": {
+    "start": 100,
+    "expr": [
+     "*",
+     "prior",
+     [
+      "/",
+      "value",
+      "100"
+     ]
+    ],
+    "keep": "higher",
+    "loop": "frontier"
+   },
+   "failure": null,
+   "lineage": [],
+   "replay": [
+    622260267,
+    2402096646
+   ]
+  },
+  "links": {
+   "program": {
+    "start": 0,
+    "expr": [
+     "+",
+     "1",
+     "prior"
+    ],
+    "keep": "lower",
+    "loop": "frontier"
+   },
+   "failure": null,
+   "lineage": [],
+   "replay": [
+    3061663630,
+    2668983725
+   ]
+  },
+  "net": {
+   "program": {
+    "start": 0,
+    "expr": [
+     "+",
+     "prior",
+     [
+      "-",
+      "value",
+      "fee"
+     ]
+    ],
+    "keep": "higher",
+    "loop": "frontier"
+   },
+   "failure": null,
+   "lineage": [],
+   "replay": [
+    1747724693,
+    1531829032
+   ]
+  },
+  "risk": {
+   "program": {
+    "start": 0,
+    "expr": [
+     "max",
+     "prior",
+     "value"
+    ],
+    "keep": "lower",
+    "loop": "frontier"
+   },
+   "failure": null,
+   "lineage": [],
+   "replay": [
+    785083888,
+    1268581479
+   ]
+  },
+  "loss": {
+   "program": {
+    "start": 0,
+    "expr": [
+     "+",
+     "prior",
+     [
+      "*",
+      "value",
+      [
+       "/",
+       "fee",
+       "100"
+      ]
+     ]
+    ],
+    "keep": "lower",
+    "loop": "frontier"
+   },
+   "failure": null,
+   "lineage": [
+    "cost",
+    "reliability"
+   ],
+   "replay": [
+    1728129167,
+    288896666
+   ]
+  }
+ },
+ "operations": {
+  "version": 1,
+  "entries": [
+   {
+    "code": "2/3",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      2
+     ],
+     [
+      0,
+      -1
+     ]
+    ],
+    "queries": 14,
+    "repairs": 2,
+    "uses": [],
+    "checked": 14
+   },
+   {
+    "code": "3/5",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      0,
+      4
+     ],
+     [
+      5,
+      6
+     ],
+     [
+      2,
+      7
+     ],
+     [
+      0,
+      8
+     ],
+     [
+      9,
+      -1
+     ],
+     [
+      5,
+      -1
+     ],
+     [
+      2,
+      -1
+     ],
+     [
+      0,
+      -1
+     ]
+    ],
+    "queries": 71,
+    "repairs": 6,
+    "uses": [],
+    "checked": 60
+   },
+   {
+    "code": "2/3&3/5",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      2
+     ],
+     [
+      3,
+      -1
+     ],
+     [
+      0,
+      4
+     ],
+     [
+      0,
+      -1
+     ]
+    ],
+    "queries": 31,
+    "repairs": 4,
+    "uses": [
+     "2/3",
+     "3/5"
+    ],
+    "checked": 54
+   },
+   {
+    "code": "!1011",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      2,
+      1
+     ],
+     [
+      0,
+      3
+     ],
+     [
+      2,
+      -1
+     ]
+    ],
+    "queries": 19,
+    "repairs": 2,
+    "uses": [],
+    "checked": 30
+   },
+   {
+    "code": "3/5&!1011",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      0,
+      4
+     ],
+     [
+      2,
+      5
+     ],
+     [
+      2,
+      -1
+     ],
+     [
+      6,
+      -1
+     ],
+     [
+      0,
+      -1
+     ]
+    ],
+    "queries": 38,
+    "repairs": 4,
+    "uses": [
+     "3/5",
+     "!1011"
+    ],
+    "checked": 58
+   },
+   {
+    "code": "!1100",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      2
+     ],
+     [
+      3,
+      2
+     ],
+     [
+      -1,
+      1
+     ]
+    ],
+    "queries": 20,
+    "repairs": 2,
+    "uses": [],
+    "checked": 30
+   },
+   {
+    "code": "2/3&!1100",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      2
+     ],
+     [
+      3,
+      -1
+     ],
+     [
+      -1,
+      1
+     ]
+    ],
+    "queries": 19,
+    "repairs": 3,
+    "uses": [
+     "2/3",
+     "!1100"
+    ],
+    "checked": 28
+   },
+   {
+    "code": "!000110",
+    "table": [
+     [
+      1,
+      0
+     ],
+     [
+      2,
+      0
+     ],
+     [
+      3,
+      0
+     ],
+     [
+      3,
+      4
+     ],
+     [
+      1,
+      5
+     ],
+     [
+      -1,
+      0
+     ]
+    ],
+    "queries": 45,
+    "repairs": 5,
+    "uses": [],
+    "checked": 126
+   },
+   {
+    "code": "!1011&!000110",
+    "table": [
+     [
+      1,
+      2
+     ],
+     [
+      3,
+      2
+     ],
+     [
+      4,
+      2
+     ],
+     [
+      5,
+      2
+     ],
+     [
+      3,
+      6
+     ],
+     [
+      5,
+      7
+     ],
+     [
+      4,
+      -1
+     ],
+     [
+      4,
+      8
+     ],
+     [
+      -1,
+      2
+     ]
+    ],
+    "queries": 81,
+    "repairs": 6,
+    "uses": [
+     "!1011",
+     "!000110"
+    ],
+    "checked": 116
+   },
+   {
+    "code": "!100100",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      2,
+      1
+     ],
+     [
+      3,
+      1
+     ],
+     [
+      0,
+      4
+     ],
+     [
+      5,
+      1
+     ],
+     [
+      -1,
+      1
+     ]
+    ],
+    "queries": 42,
+    "repairs": 4,
+    "uses": [],
+    "checked": 126
+   },
+   {
+    "code": "!1100&!100100",
+    "table": [
+     [
+      0,
+      1
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      4,
+      1
+     ],
+     [
+      5,
+      3
+     ],
+     [
+      0,
+      3
+     ],
+     [
+      -1,
+      1
+     ]
+    ],
+    "queries": 42,
+    "repairs": 4,
+    "uses": [
+     "!1100",
+     "!100100"
+    ],
+    "checked": 116
+   }
+  ]
+ },
+ "passed": 244,
+ "schedules": 132
+}

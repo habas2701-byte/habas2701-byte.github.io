@@ -1,0 +1,30 @@
+[
+  {
+    "name": "runtime",
+    "size": 12666427,
+    "parts": [
+      [
+        "995601c8526d45138eb24bbe118a92a7ada0142234ac32d4f299084965857b15",
+        3231596
+      ]
+    ]
+  },
+  {
+    "name": "weights",
+    "size": 16771688,
+    "parts": [
+      [
+        "c7bf097036ad0888161cb1a92bf4dbd1ffeb89dea31efe31d54c524f7cfb6415",
+        5242880
+      ],
+      [
+        "bc17d9e14b08533f2b33ad0742fddf5a2a0659983bd17369af435fb8c5a7c63d",
+        5242880
+      ],
+      [
+        "3f6e68673efb8f1b055d0c2b198b3d72919cfd6be62dbdb968701e81a23ad02f",
+        4380997
+      ]
+    ]
+  }
+]

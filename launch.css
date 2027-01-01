@@ -1,0 +1,18 @@
+/* Only the living orb is visible at rest in the installed app. */
+html:not(.running) #home{pointer-events:none}
+html:not(.running) #aura{visibility:hidden}
+html:not(.running) #orb{
+  border-radius:50%;border:1px solid #e0ebff;box-shadow:0 0 42px #99baff35,inset 0 2px 9px #ccdeffb3;
+  background:radial-gradient(ellipse at 74% 14%,#b1c6f7,transparent 30%),linear-gradient(32deg,#f3f5ff,#0b0d1b 28%,#02040a 53%,#53618a 98%)
+}
+html:not(.running) #orb:after{content:'';position:absolute;inset:30% -25%;border:1px solid #cfe0ff78;border-top-color:transparent;border-radius:50%;transform:rotate(-30deg)}
+#load-state{position:fixed;bottom:15dvh;left:0;right:0;text-align:center;padding:0 24px;color:#cfd9ef;font-size:.95rem;z-index:5}
+#load-state a{color:white;display:block;padding:10px}
+#phone-hint{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;translate:-50% 0;z-index:4;width:min(92vw,400px);background:linear-gradient(125deg,#151b26,#080b11);border:1px solid #39465b;border-radius:23px;padding:18px 45px 19px 21px;box-shadow:0 8px 48px #000b}
+#phone-hint h2{margin:0 0 6px;font-size:1.04rem;letter-spacing:0;font-weight:550}
+#phone-hint p{margin:0;color:#c6d0e0;font-size:1rem;line-height:1.45}
+#phone-hint svg{vertical-align:-3px;margin:0 3px;color:#c2d9ff}
+#phone-hint button{position:absolute;top:3px;right:4px;width:44px;height:44px;min-height:44px;padding:0;color:#c3d0e4;font-size:24px}
+body:not(.idle) #phone-hint{display:none}
+@media (display-mode:standalone){#phone-hint{display:none!important}}
+@media(max-height:520px){#phone-hint{padding:9px 36px 10px 14px;bottom:3px}#phone-hint h2{display:none}}
