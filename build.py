@@ -110,6 +110,7 @@ function speak(text,btn,question=""){
     app+='const actionBytes='+compact(base64.b64encode(action_script()).decode())+';\n'
     app+=(R/'iphone-actions.js').read_text()+'\n'
     app+=(R/'app-skills.js').read_text()+'\n'
+    app+='\n'.join((R/path).read_text() for path in ('demonstrations323.js','example-engine323.js','example-dialogue323.js','example-ui323.js'))+'\n'
     app+='\n'.join((R/path).read_text() for path in ('transfer322.js','transfer-device.js','transfer-ui.js'))+'\n'
     app+=(R/'skill-lab.js').read_text()+'\n'+(R/'dialogue.js').read_text()+'\n'
     app+='\n'.join((R/path).read_text() for path in ('cognition317.js','evolution-device.js','venture317.js','venture-device.js'))+'\n'
@@ -138,8 +139,8 @@ def package(project,version,expected):
     assert sri(script.encode()) in head and 'Auron '+version in script
     # The existing workflow pins the original standalone engine separately.
     engine_version=version
-    version='3.22'
-    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Transfer</title>')
+    version='3.23'
+    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Examples</title>')
     files={}
     def asset(name,body,defer=True):
         data=body.encode()

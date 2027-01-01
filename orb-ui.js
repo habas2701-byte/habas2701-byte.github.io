@@ -25,6 +25,7 @@ const Orbit=(()=>{
     catch{toast("Voice settings will last until you close Auron.");}
   }
   function clearVoice(){
+    tutor323.clear();
     transfer322.clear();
     background?.clear();
     methods.clear();
@@ -40,12 +41,18 @@ const Orbit=(()=>{
   const evolution=evolutionDevice(()=>persistent?localStorage:null);
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
   const transfer322=transferDevice322(()=>persistent?localStorage:null);
+  const tutor323=exampleTutor323(()=>persistent?localStorage:null,wording.clean);
+  function examplesPanel(){
+    tutor323.reset();stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Examples");
+    examplesBranch323(body,tutor323,persistent&&!study.status().paused,examplesPanel,talkReply);
+  }
   function transferPanel(example=false){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Transfer lab");
     transferBranch322(body,transfer322,persistent&&!study.status().paused,transferPanel,example);
   }
   function learnPanel(goal){
-    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab · 3.22");
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Learning lab · 3.23");
+    button(body,"Examples",examplesPanel,"flow-link");
     button(body,"Transfer lab",()=>transferPanel(),"flow-link");
     const enabled=persistent&&!study.status().paused;
     if(enabled&&goal==="train"){
@@ -96,6 +103,7 @@ const Orbit=(()=>{
     needsTarget=false;watchStep=null;lastWeb=null;
     clearTimeout(followTimer);remaining=0;
     if(idle){
+      tutor323.reset();
       dialogue.clear();
       recent.length=0;previous=null;conversation={};lastAnswer="";stepIndex=0;
     }
@@ -355,14 +363,24 @@ const Orbit=(()=>{
   let needsTarget=false,watchStep=null;
   function assisted(q,spoken=false){
     const request=q.trim().replace(/^(?:hey )?(?:auron|aaron)[, ]+/i,"");
-    const support=dialogue.turn(request);
+    if(/^(?:examples|worked examples|learn by example|teach by example|example lab)[.!?]*$/i.test(request)){
+      examplesPanel();return true;
+    }
+    const support=/^use lesson\b/i.test(request)?null:dialogue.turn(request);
     if(support){
+      tutor323.reset();
       lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
       needsTarget=false;watchStep=null;
       if(support.cleared)recent.length=0;
       talkReply(q,support,spoken);return true;
     }
     const learn=request.toLowerCase().replace(/[.!?]+$/,"");
+    const example=tutor323.turn(request);
+    if(example){
+      lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
+      needsTarget=false;watchStep=null;
+      talkReply(q,example,spoken);return true;
+    }
     if(/^(?:transfer lab|transfer skills|learn from a table|transfer demo|try a quote)$/.test(learn)){
       transferPanel(/demo|quote/.test(learn));return true;
     }
