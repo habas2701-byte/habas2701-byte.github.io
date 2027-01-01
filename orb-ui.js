@@ -25,6 +25,7 @@ const Orbit=(()=>{
     catch{toast("Voice settings will last until you close Auron.");}
   }
   function clearVoice(){
+    cognition.clear();
     strategies.clear();
     tutor323.clear();
     transfer322.clear();
@@ -42,8 +43,9 @@ const Orbit=(()=>{
   const evolution=evolutionDevice(()=>persistent?localStorage:null);
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
   const strategies=Strategy325.device(()=>persistent?localStorage:null);
+  const cognition=Cognition327.device(()=>persistent?localStorage:null);
   const transfer322=transferDevice322(()=>persistent?localStorage:null,Date.now,measure322,
-    Strategy325.extend(Cognition317.symbolic,strategies));
+    Cognition327.transfer(Strategy325.extend(Cognition317.symbolic,strategies),cognition));
   const tutor323=exampleTutor323(()=>persistent?localStorage:null,wording.clean);
   function examplesPanel(draft=""){
     tutor323.reset();stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Examples");
@@ -385,6 +387,9 @@ const Orbit=(()=>{
   function assisted(q,spoken=false){
     const request=q.trim().replace(/^(?:hey )?(?:auron|aaron)[, ]+/i,"");
     const shortcut=request.toLowerCase().replace(/[.!?]+$/,"");
+    if(/^(?:autonomous cognition|what (?:did you learn|have you learned)(?: on your own)?|show (?:your )?practice|zelf leren)$/.test(shortcut)){
+      cognitionPanel();return true;
+    }
     if(/^(?:independent learning|learn (?:on your own|from (?:my )?history)|zelfstandig leren)$/.test(shortcut)){
       skillPanel(false,"",true);return true;
     }
@@ -593,6 +598,7 @@ const Orbit=(()=>{
     }
     if(independent){
       add(body,"h2","Independent learning");
+      button(body,"Autonomous cognition",cognitionPanel,"flow-link");
       add(body,"p","I can look for a pattern in past decisions or measure a real change using your device clock. Everything stays on this device.");
       button(body,"Find the next clock change",()=>assisted("When do the clocks change?"),"flow-link");
     }else{
@@ -700,11 +706,81 @@ const Orbit=(()=>{
     }
     add(body,"small","Saved tables stay in this browser. I recheck them in order and may reuse earlier formulas. These predictions never run actions.");
   }
+  function practice327(manual=false){
+    if(!persistent||document.hidden||study.status().paused)return false;
+    return cognition.advance(crypto.getRandomValues(new Uint32Array(1))[0],manual);
+  }
+  function cognitionPanel(){
+    begin("Autonomous cognition");
+    const enabled=persistent&&!study.status().paused;
+    const reset=()=>{if(confirm("Forget automatic practice and its backup on this device? Saved tables keep their checked methods.")){
+      cognition.clear();start();
+    }};
+    let data;
+    try{practice327();data=cognition.open();}
+    catch{
+      add(body,"p","I couldn’t verify the local practice record. Your other skills are separate.");
+      button(body,"Clear practice",reset,"flow-link");return;
+    }
+    const {d,programs}=data,latest=d.last;
+    add(body,"h2",programs.length+" verified "+(programs.length===1?"method":"methods"));
+    add(body,"small",!persistent?"Storage is unavailable.":!enabled?"Study paused on this device.":
+      "I practice every six hours while visible, using local measurements and simulations. No account or feedback required.");
+    if(latest&&Cognition327.list[latest.index]){
+      const {name,type}=Cognition327.list[latest.index];
+      add(body,"p",name+" · "+type+" · "+(latest.ok?"32/32 fresh checks passed.":latest.reason));
+      if(latest.trial)add(body,"small","New simulated price table · "+latest.trial.correct+"/32 predictions correct, "+latest.trial.unknown+" unanswered.");
+      if(latest.workshop)add(body,"small","Generated exercise · "+(latest.workshop.novel?"new pattern saved after 32 checks.":latest.workshop.ok?"passed 32 checks. No new pattern saved.":latest.workshop.reason));
+      const detail=add(body,"details","","flow-evidence");
+      add(detail,"summary","How I learned");
+      add(detail,"p",latest.tried+" variations tested. "+latest.initial+" fit the first 12 measurements. "+latest.inputs+" measurements used in total before review.");
+      if(latest.maskedErrors!=null)add(detail,"p","I compared the pattern with earlier skills. "+(38-latest.maskedErrors)+" of 38 hidden comparisons matched."+
+        (latest.prior!=null?" I tried that method first.":" I searched without a preference."));
+      if(Array.isArray(latest.effects))add(detail,"p","From (1, 1), changing only the first input to 128 changed the result by "+latest.effects[0]+". Changing only the second by the same amount gave a change of "+latest.effects[1]+".");
+      for(const row of Array.isArray(latest.log)?latest.log.slice(0,12):[]){
+        add(detail,"p","At ("+row.x+"), the rules predicted "+row.choices+" different results. "+row.left+" remained after measurement.");
+      }
+      if(d.recoveries)add(detail,"small",d.recoveries+" invalid entries rolled back or removed.");
+    }
+    const bar=grid(body,"flow-actions");
+    if(enabled)button(bar,"Practice now",()=>{
+      try{practice327(true);cognitionPanel();}catch{toast("I couldn’t save this round.");}
+    },"flow-link");
+    button(bar,"Study settings",studyPanel,"flow-link");
+    if(programs.some(m=>m.index===0)){
+      button(body,"Try a new price table",()=>{
+        const inputs=[[1,3],[2,18],[34,6],[24,27],[61,9],[39,32],[17,55],[70,18],[47,51],[92,7],[59,68],[75,68],[81,65],[110,54],[114,83],[99,124]];
+        const text=["small,large,fee",...inputs.map(([x,y])=>[x,y,4+2*(x+y)+3*Math.max(0,x+y-71)].join(",")),"41,40,?"].join("\n");
+        transferPanel(false,text);
+      },"flow-link");
+      add(body,"small","This fictional price table uses a different threshold and rates. I must infer them from its examples.");
+    }
+    let generated=0;
+    for(const m of programs){
+      const item=Cognition327.list[m.index]||{name:"Generated rule "+(++generated),type:"simulation"},detail=add(body,"details","","flow-evidence");
+      add(detail,"summary",item.name+" · "+item.type);
+      add(detail,"p",m.show(["x","y"]));
+      add(detail,"small","Compare two cases with whole numbers from 1 to 128. These results apply only to this exercise.");
+      const fields=["First x","First y","New x","New y"].map((label,i)=>{
+        const el=add(detail,"input","","skill-data");el.inputMode="numeric";
+        el.setAttribute("aria-label",label);el.placeholder=label;el.value=String([40,40,50,40][i]);return el;
+      });
+      const output=add(detail,"p");output.setAttribute("role","status");
+      button(detail,"Compare cases",()=>{
+        try{
+          const r=Cognition327.compare(m,...fields.map(el=>Number(el.value)));
+          output.textContent=r.before+" → "+r.after+" · change "+r.change+". Both checked against the local source.";
+        }catch(e){output.textContent=e.message;}
+      },"flow-link");
+    }
+    if(d.round)button(body,"Forget practice",reset,"flow-link");
+  }
   function methodPanel(run=false){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Reasoning lab");
     const pending=run||methods.status().busy||!methods.status().report&&!methods.status().problem?methods.run(run):null;
     const {report,problem,busy}=methods.status();
     const heading=add(body,"h2",busy?"Testing new methods…":"Local experiments");
+    button(body,"Autonomous cognition",cognitionPanel,"flow-link");
     const lab=strategies.open(),detail325=add(body,"details","","flow-evidence");
     add(detail325,"summary","Calculation practice · "+lab.programs.size+" reusable methods");
     add(detail325,"small","I choose examples that distinguish competing rules, then require 32 new checks before reuse. These are local simulations.");
@@ -848,7 +924,7 @@ const Orbit=(()=>{
     button(manage,"Import lessons",()=>pick.click(),"flow-link");
     button(manage,"Clear study",()=>{
       if(confirm("Clear independent study and pause it here? Your Web memory entries stay.")){
-        background.clear();study.clear();lastWeb=null;lastAnswer="";recent.length=0;studyPanel();
+        background.clear();cognition.clear();study.clear();lastWeb=null;lastAnswer="";recent.length=0;studyPanel();
       }
     },"flow-link");
     for(const entry of info.lessons){
@@ -1860,6 +1936,7 @@ const Orbit=(()=>{
       ["Learning lab","Practice, guides and saved procedures",()=>learnPanel()],
       ["Skill lab","Test saved calculations and transformations",()=>skillPanel()],
       ["Independent learning","Learn from history or measure a clock change",()=>skillPanel(false,"",true)],
+      ["Autonomous cognition","See the rules I learned on my own",cognitionPanel],
       ["Reasoning lab","Review tested methods and evidence",()=>methodPanel()],
       ["Independent study","See progress or pause practice",studyPanel],
       ["Business lab","Analyze weekly performance and cash limits",()=>venturePanel()],
@@ -1992,6 +2069,7 @@ const Orbit=(()=>{
     const experiment=()=>{
       if(document.hidden)methods.cancel();
       else if(!study.status().paused){
+        try{practice327();}catch{toast("Check the local record in Autonomous cognition.");}
         void methods.run();practiceSkills();
         if(persistent)strategies.advance(crypto.getRandomValues(new Uint32Array(1))[0]);
         if(persistent)try{transfer322.practice(crypto.getRandomValues(new Uint32Array(1))[0]);}
