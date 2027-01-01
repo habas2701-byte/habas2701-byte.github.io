@@ -385,6 +385,27 @@ const Orbit=(()=>{
   function assisted(q,spoken=false){
     const request=q.trim().replace(/^(?:hey )?(?:auron|aaron)[, ]+/i,"");
     const shortcut=request.toLowerCase().replace(/[.!?]+$/,"");
+    if(/^(?:independent learning|learn (?:on your own|from (?:my )?history)|zelfstandig leren)$/.test(shortcut)){
+      skillPanel(false,"",true);return true;
+    }
+    const prediction=request.match(/^predict (.{1,36}?) (?:for|with) (.{1,420})$/i);
+    if(prediction||/^predict .+ (?:for|with) /i.test(request)){
+      let reply;
+      try{
+        const raw=persistent?localStorage.getItem("auron.skill.tables.v1"):"[]";
+        if(!prediction||raw?.length>720000)throw Error();
+        reply=Independent326.recall(JSON.parse(raw||"[]"),prediction[1],prediction[2].replace(/[?!]$/,""));
+      }catch{reply={answer:"I couldn’t check this history. Open Independent learning."};}
+      talkReply(q,{subject:"Saved history",privateTurn:true,...reply},spoken);return true;
+    }
+    const clock=shortcut.match(/^(?:when do (?:the )?clocks change|next clock change)(?: in ([a-z_/-]{1,60}))?$/);
+    if(clock){
+      const zone=({amsterdam:"Europe/Amsterdam",london:"Europe/London",paris:"Europe/Paris",tokyo:"Asia/Tokyo"})[clock[1]]||clock[1];
+      let reply;
+      try{reply=Independent326.clocks(zone);}
+      catch{reply={answer:"I couldn’t read that time zone. Try Europe/Amsterdam."};}
+      talkReply(q,{subject:"Next clock change",privateTurn:true,...reply},spoken);return true;
+    }
     if(/^(?:(?:open|show|show me) (?:the )?)?(?:guide|command guide|commands|help|abilities|all abilities|domain expansion|explore subjects|what can you do|find a skill|find tools|skills)$/.test(shortcut)){
       find();return true;
     }
@@ -544,7 +565,7 @@ const Orbit=(()=>{
     });
     practiceRound=next;
   }
-  function skillPanel(expand=false,draft=""){
+  function skillPanel(expand=false,draft="",independent=false){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Skill lab");
     const key="auron.skill.tables.v1";
     let raw="[]",saved=[];
@@ -561,14 +582,20 @@ const Orbit=(()=>{
     practiceSkills();
     const skills=[],bases=practiceRound?.skills.filter(s=>s.ok&&s.kernel)||[];
     const parents=()=>skills.concat(bases,evolution.skills()).filter(s=>s.ok&&s.kernel).slice(0,6);
-    const discover=(text,used)=>Cognition317.discover(Independent40.parse(text),used,evolution.read().history,Strategy325);
+    const mark=Independent326.mark;
+    const discover=(text,used,all)=>Cognition317.discover(Independent40.parse(text),used,evolution.read().history,Strategy325,all?Independent326:null);
     for(const text of saved){
       try{
-        const used=parents(),model=discover(text,used);
+        const used=parents(),all=text.startsWith(mark),model=discover(all?text.slice(mark.length):text,used,all);
         skills.push({...model,usedNames:used.map(s=>s.target)});
       }
       catch{skills.push({ok:false,reason:"Could not replay this table."});}
     }
+    if(independent){
+      add(body,"h2","Independent learning");
+      add(body,"p","I can look for a pattern in past decisions or measure a real change using your device clock. Everything stays on this device.");
+      button(body,"Find the next clock change",()=>assisted("When do the clocks change?"),"flow-link");
+    }else{
     add(body,"h2","Learn from examples");
     button(body,"Transfer lab",()=>transferPanel(),"flow-link");
     button(body,"Learning lab",()=>learnPanel(),"flow-link");
@@ -580,19 +607,28 @@ const Orbit=(()=>{
       for(const row of practiceRound.results)add(d,"p",row.target+" · "+row.passed+"/32"+
         (row.used.length?" · reused "+row.used.map(i=>practiceRound.results[i].target).join(", "):"")+(row.retained?" · earlier skill retained":""));
     }
-    add(body,"p","Paste a CSV with column names, one to four inputs and the result last. Use 8 or more different examples. Keep sensitive data out.");
+    }
+    add(body,"p","Paste or import a CSV with 1–4 inputs and the actual outcome last. Use at least 8 distinct examples. Don’t include predictions or sensitive data.");
+    if(independent)add(body,"small","For cutoff rules, I train on 36 rows, reserve the next 12 for review and learn from every later outcome.");
+    const file=add(body,"input","","skill-data");
+    file.type="file";file.accept=".csv,.tsv,.txt";file.setAttribute("aria-label","Import local history");
     const box=add(body,"textarea","","skill-data");
     box.setAttribute("aria-label","Training examples");box.rows=5;box.spellcheck=false;box.maxLength=100000;
     box.placeholder="length,width,area\n2,3,6\n5,4,20\n…";
     const bar=grid(body,"flow-actions"),output=add(body,"div");
     function inspect(skill){
       output.replaceChildren();
+      if(skill.report){
+        const r=skill.report;
+        add(output,"strong",r.records+" past outcome"+(r.records===1?"":"s")+" · "+r.rounds+" learning round"+(r.rounds===1?"":"s"));
+        add(output,"p","Before updating each round, I got "+r.surprises+" wrong and couldn’t answer "+r.unseen+". "+Independent326.change(r,skill.fields));
+      }
       if(!skill.ok){add(output,"p",skill.reason||"No checked rule.");return;}
       add(output,"strong",skill.target+" · "+skill.rule);
       if(skill.tried)add(output,"p",skill.tried+" expressions tested. "+(skill.width?
         "Approximation only. Reserved mean absolute error "+Number(skill.mae.toPrecision(4))+".":"Exact fit within numerical tolerance."));
       if(skill.trials?.length)add(output,"small","Training cross-validation · "+skill.trials.map(t=>t.width+" units, error "+Number(t.error.toPrecision(4))).join(" · "));
-      add(output,"p",skill.used+" fitting rows"+(skill.extra?" including "+skill.extra+" extra records selected by Auron":"")+". Passed "+skill.held+" reserved checks.");
+      add(output,"p",skill.used+" fitting rows"+(skill.extra&&!skill.report?" including "+skill.extra+" extra records selected by Auron":"")+". Passed "+skill.held+" reserved checks.");
       if(skill.parents?.length)add(output,"p","Reused "+skill.parents.map(i=>"skill "+(i+1)+" ("+skill.usedNames[i]+")").join(", ")+".");
       for(const row of skill.trace||[])add(output,"small","Row "+(50+row.index)+" · "+row.reason+" · "+skill.fields[row.field]);
       const inputs=skill.fields.map(field=>{
@@ -604,29 +640,60 @@ const Orbit=(()=>{
       button(actions,"Predict",()=>{
         const p=skill.predict(inputs.map(el=>el.value.trim()));
         result.textContent=(p.value==null?"No prediction":(p.estimated?"Estimate · ":"")+p.value)+". "+p.why+
-          (p.alternative&&Number.isFinite(p.position)?" Assuming a uniform cutoff in this gap, "+p.value+" has "+Math.round(100*(+inputs[p.field].value<=p.split?1-p.position:p.position))+"% support. Alternative · "+p.alternative+". A real example near "+Number(((p.range[0]+p.range[1])/2).toPrecision(6))+" would help.":"");
+          (p.alternative&&Number.isFinite(p.position)?" A recorded outcome near "+Number(((p.range[0]+p.range[1])/2).toPrecision(6))+" could narrow the gap.":"");
       },"flow-link");
     }
+    let update=-1;
     const learnButton=button(bar,"Learn",()=>{
       output.replaceChildren();const text=box.value.trim();
       try{
-        const used=parents(),skill=discover(text,used);
+        const combined=update<0?text:Independent326.append(saved[update].replace(/^AURON-HISTORY\/1\n/,""),text);
+        const used=parents(),skill=discover(combined,used,true);
         skill.usedNames=used.map(s=>s.target);inspect(skill);
-        if(skill.ok&&saved.length<6&&!saved.includes(text))button(grid(output,"flow-actions"),"Save examples on device",()=>{
-          if(box.value.trim()===text&&confirm("Save this table in this browser for later predictions and reuse?"))remember([...saved,text]);
+        const record=(skill.report?mark:"")+combined;
+        if(skill.ok&&persistent&&record.length<=100000&&(update>=0||saved.length<6)&&!saved.includes(record))button(grid(output,"flow-actions"),update<0?"Save examples on device":"Approve update",()=>{
+          if(box.value.trim()===text&&confirm("Save this checked table in this browser for later predictions and reuse?")){
+            try{remember(update<0?[...saved,record]:saved.map((t,i)=>i===update?record:t));}
+            catch{add(output,"p","Save failed. Reopen this branch and check storage.");}
+          }
         },"flow-link");
       }catch(e){add(output,"p",e.message);}
+      output.scrollIntoView({block:"nearest"});
+    },"flow-link");
+    const status=add(body,"small");body.insertBefore(status,file);
+    file.onchange=async()=>{
+      const f=file.files[0];if(!f)return;
+      try{
+        if(f.size>100000)throw Error();
+        const i=update,text=await f.text();
+        if(i!==update||file.files[0]!==f||!box.isConnected)return;
+        box.value=text;learnButton.click();
+      }catch{output.replaceChildren();add(output,"p","Use a readable CSV under 100 KB.");}
+    };
+    button(bar,"Delivery demo",()=>{
+      update=-1;file.value="";status.textContent="Fictional records for practice.";
+      const weights=Array.from({length:48},(_,i)=>i+1).concat([18.1,18.3,18.55,18.6,18.7,18.8,18.9]);
+      box.value="kg,delivery\n"+weights.map(w=>w+","+(w<18.65?"standard":"freight")).join("\n");
+      learnButton.click();
     },"flow-link");
     button(bar,"Example",()=>{
+      update=-1;file.value="";status.textContent="";
       output.replaceChildren();
       box.value="length,width,area\n"+[[2,3],[5,4],[8,1],[9,9],[3,12],[4,6],[1,1],[7,2],[4,9],[6,10],[11,2],[7,8]].map(([a,b])=>[a,b,a*b].join(",")).join("\n");
     },"flow-link");
     box.oninput=()=>output.replaceChildren();
     if(draft){box.value=draft;learnButton.click();output.scrollIntoView({block:"nearest"});}
-    add(body,"small","I reserve the last quarter of the first 48 rows. For decisions I can select up to four more historical outcomes. For formulas, extra rows only check the result. Neural estimates need 24 or more records. Their average reserved error must stay within 4% of the training range.");
+    if(!independent)add(body,"small","I reserve the last quarter of the first 48 rows. Later records refine cutoff rules or test formulas. Neural estimates need 24 or more records. Their average reserved error must stay within 4% of the training range.");
     for(const [i,s] of skills.entries()){
       const group=grid(body,"flow-actions");
       button(group,(i+1)+" · "+(s.target||"Unavailable"),()=>{inspect(s);output.scrollIntoView({block:"nearest"});},"flow-link");
+      if(s.report)add(body,"small","Ask “Predict "+s.target+" for "+s.fields.join(" and ")+"” using your own values.");
+      if(s.kind==="policy"&&s.used+s.held>=48)button(group,"Add outcomes",()=>{
+        update=i;box.value="";file.value="";output.replaceChildren();
+        status.textContent="Updating "+s.target+". Paste new rows with the same header or select a file above. The original review stays fixed.";
+        button(output,"Cancel update",()=>skillPanel(false,"",true),"flow-link");
+        status.scrollIntoView({block:"center"});
+      },"flow-link");
       button(group,"Forget",()=>{
         if(confirm("Forget this table? Skills that reuse it will be rechecked."))remember(saved.filter((_,k)=>k!==i));
       },"flow-link");
@@ -1792,6 +1859,7 @@ const Orbit=(()=>{
       ["Transfer lab","Learn a calculation from a numeric table",()=>transferPanel()],
       ["Learning lab","Practice, guides and saved procedures",()=>learnPanel()],
       ["Skill lab","Test saved calculations and transformations",()=>skillPanel()],
+      ["Independent learning","Learn from history or measure a clock change",()=>skillPanel(false,"",true)],
       ["Reasoning lab","Review tested methods and evidence",()=>methodPanel()],
       ["Independent study","See progress or pause practice",studyPanel],
       ["Business lab","Analyze weekly performance and cash limits",()=>venturePanel()],

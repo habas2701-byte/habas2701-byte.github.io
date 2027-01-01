@@ -40,7 +40,7 @@ const Ultimate324=(()=>{
     const text=raw.trim(),lines=text.split(/\r?\n/).filter(s=>s.trim());
     if(!text||text.length>80000||lines.length<2)return null;
     if(lines[0].toLowerCase()===Venture317.header)return "weekly";
-    if(text.length>24000)return null;
+    if(text.length>24000)return lines.length>49&&/[;,\t]/.test(lines[0])&&!/=>|→/.test(text)?"policy":null;
     const pairs=lines.filter(line=>/=>|→/.test(line));
     if(pairs.length){
       if(pairs.length===lines.length&&pairs.every(line=>{
