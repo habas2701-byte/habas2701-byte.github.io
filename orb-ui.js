@@ -35,6 +35,16 @@ const Orbit=(()=>{
   const recent=[];
   const dialogue=makeDialogue();
   const evolution=evolutionDevice(()=>persistent?localStorage:null);
+  const learner318=makeAutodidact318(()=>persistent?localStorage:null);
+  function learnPanel(goal){
+    stopForAction();input.value="";input.blur();buttons();panel("flow-setup","The Autodidact · 3.18");
+    const enabled=persistent&&!study.status().paused;
+    if(enabled&&goal==="train"){
+      try{learner318.advance(crypto.getRandomValues(new Uint32Array(1))[0],true);goal="latest";}
+      catch{toast("I couldn’t save this round. Check storage before retrying.");}
+    }
+    learningBranch318(body,learner318,enabled,learnPanel,goal);
+  }
   const venture=ventureDevice(()=>persistent?localStorage:null,()=>date());
   function venturePanel(){
     stopForAction();input.value="";input.blur();buttons();panel("flow-setup","Business lab");
@@ -331,6 +341,31 @@ const Orbit=(()=>{
   }
   let needsTarget=false,watchStep=null;
   function assisted(q,spoken=false){
+    const request=q.trim().replace(/^(?:hey )?(?:auron|aaron)[, ]+/i,"");
+    const learn=request.toLowerCase().replace(/[.!?]+$/,"");
+    if(/^(?:learning lab|autodidact|intelligence lab|procedure lab|leerlaboratorium|show your learned procedures)$/.test(learn)){
+      learnPanel();return true;
+    }
+    if(/^(?:teach yourself (?:a new skill|something new)|learn something new|learn the next skill|leer iets nieuws)$/.test(learn)){
+      learnPanel("train");return true;
+    }
+    if(/^(?:reasoning simulator|learn from a guide|learning history)$/.test(learn)){
+      learnPanel(learn==="reasoning simulator"?"plan":learn==="learning history"?"log":"guide");return true;
+    }
+    const format=request.match(/^(?:format|write|show) (?:the )?(date|list) (.+?) in ([a-z ]+)[?.!]*$/i);
+    if(format||/^(?:apply procedure|use procedure|run procedure|pas procedure toe)\b/i.test(request)){
+      const m=request.match(/^(?:apply procedure|use procedure|run procedure|pas procedure toe) (.{2,31}?) (?:to|on|op) (.+)$/i);
+      const locales={spanish:"es-ES",dutch:"nl-NL",french:"fr-FR",german:"de-DE",italian:"it-IT",japanese:"ja-JP",korean:"ko-KR","british english":"en-GB","american english":"en-US",swedish:"sv-SE",finnish:"fi-FI",danish:"da-DK","brazilian portuguese":"pt-BR"};
+      const kind=format?.[1].toLowerCase(),lang=format?.[3].toLowerCase();
+      const name=format?kind+" "+(Object.hasOwn(locales,lang)?locales[lang]:""):m?.[1];
+      const value=kind==="list"?format[2].split(/\s*(?:,|\||\band\b)\s*/i).join("|"):format?.[2]||m?.[2];
+      let r;
+      if(format&&!Object.hasOwn(locales,lang))r={reason:"I don’t have that local format yet. Try Dutch, Spanish or French."};
+      else if(format&&!Practice318.allowed(name,value))r={reason:kind==="list"?"Give three single words, separated by commas.":"Give a valid date like 2028-03-14."};
+      else if(name)r=learner318.resolve(name,value,persistent&&!study.status().paused,crypto.getRandomValues(new Uint32Array(1))[0]);
+      else r={reason:"Try “Apply procedure label to Lake-7” after saving a label rule."};
+      talkReply(q,{subject:r.acquired?"Learned now · 32 checks passed":"Learned procedure",answer:r.value??r.reason,method:r.rule,pause:true},spoken);return true;
+    }
     const hunt=q.match(/^(?:hunt opportunities in|find opportunities (?:in|for)|research (?:the )?market for) (.+)$/i);
     if(hunt){
       const req=OrbWeb.request("deep research "+hunt[1]);
@@ -430,6 +465,7 @@ const Orbit=(()=>{
       catch{skills.push({ok:false,reason:"Could not replay this table."});}
     }
     add(body,"h2","Learn from examples");
+    button(body,"Learning lab",()=>learnPanel(),"flow-link");
     evolutionBranch(body,evolution,!study.status().paused,skillPanel).open=expand===true;
     if(practiceRound){
       const d=add(body,"details","","flow-evidence");
@@ -828,6 +864,7 @@ const Orbit=(()=>{
       button(list,"Web memory",webSettings,"flow-link");
     }
     if(r.guide){
+      button(bar,"Learning lab",()=>learnPanel(),"flow-link");
       button(bar,"Skill lab",()=>skillPanel(),"flow-link");
       button(bar,"Business lab",venturePanel,"flow-link");
       button(bar,"iPhone actions",()=>wakeGuide("actions"),"flow-link");
@@ -1519,7 +1556,11 @@ const Orbit=(()=>{
     document.addEventListener("visibilitychange",reviewDue);
     const experiment=()=>{
       if(document.hidden)methods.cancel();
-      else if(!study.status().paused){void methods.run();practiceSkills();}
+      else if(!study.status().paused){
+        void methods.run();practiceSkills();
+        if(persistent)try{learner318.advance(crypto.getRandomValues(new Uint32Array(1))[0]);}
+        catch{toast("Local experiment paused. Open Learning lab to check your archive.");}
+      }
     };
     setTimeout(experiment,3500);
     setInterval(experiment,15*60000);

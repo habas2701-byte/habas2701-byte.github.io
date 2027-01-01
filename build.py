@@ -112,6 +112,7 @@ function speak(text,btn,question=""){
     app+=(R/'app-skills.js').read_text()+'\n'
     app+=(R/'skill-lab.js').read_text()+'\n'+(R/'dialogue.js').read_text()+'\n'
     app+='\n'.join((R/path).read_text() for path in ('cognition317.js','evolution-device.js','venture317.js','venture-device.js'))+'\n'
+    app+='\n'.join((R/path).read_text() for path in ('induction318.js','exceptions318.js','practice318.js','reason318.js','autodidact318.js','learn-ui318.js'))+'\n'
     app+='\n'.join((R/path).read_text() for path in ('orb-tasks.js','orb-voice.js','spoken-request.js','speech-engine.js','speech-input.js','speech-output.js','wake.js','orb-assistant.js','orb-sources.js','orb-web.js','orb-study.js','study-graph.js','study-cycle.js','study-device.js','operation-lab.js','method-lab.js','method-answers.js','method-device.js','public-study.js','orb-ui.js'))
     app+='\nconst replyVoice=makeReplyVoice(window,offlineButlerPack,audioDevice,toast);\n'
     replace('initData();initDomain();Orb.init();setupSync();',app+'\ninitData();initDomain();Orbit.init();Orb.init();setupSync();')
@@ -136,8 +137,8 @@ def package(project,version,expected):
     assert sri(script.encode()) in head and 'Auron '+version in script
     # The existing workflow pins the original standalone engine separately.
     engine_version=version
-    version='3.17'
-    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Cognitive Evolution</title>')
+    version='3.18'
+    head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · The Autodidact</title>')
     files={}
     def asset(name,body,defer=True):
         data=body.encode()
