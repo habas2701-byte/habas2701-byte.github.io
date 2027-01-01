@@ -75,7 +75,11 @@ const SpokenRequest=(()=>{
     const average=words.reduce((n,w)=>n+w.conf,0)/words.length;
     const weak=words.some(({word,conf})=>!Number.isFinite(conf)||conf<.32||
       (conf<.77&&(small.includes(word)||tens.includes(word)||/^(hundred|thousand|point|euros?|dollars?|pounds?|minus|not|don't)$/.test(word))));
-    return {text,review:weak||average<.74||text.length>500};
+    const alt=words[0].alternate;
+    const critical=s=>s.split(" ").filter(word=>small.includes(word)||tens.includes(word)||
+      /^(hundred|thousand|million|point|percent|euros?|dollars?|pounds?|minus|plus|not|no|never|stop|cancel|without|.*n't|minutes?|hours?|days?)$/.test(word)).join(" ");
+    const conflict=!!alt&&(critical(text)!==critical(alt)||risky(text)!==risky(alt));
+    return {text,review:weak||average<.74||text.length>500||conflict,...(conflict?{alternate:alt}:{})};
   }
   const action=/^(?:i (?:want|need) to |help me |let's |go |please )?(?:buy|order|sell (?!\d)|purchase|subscribe|trade|invest|place|book|send|post|publish|call|message|email|delete|clear|remove|pay|spend|withdraw|transfer|approve|share|sign|connect|export|upload|execute|install|open|run (?!the war room|war room|opportunity hunter))\b/;
   function risky(q){

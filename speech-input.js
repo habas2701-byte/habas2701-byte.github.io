@@ -1,6 +1,6 @@
 /* One bounded turn. A pause ends the whole thought; decoder-internal word
    boundaries never submit commands. Frames are transferred, never saved. */
-function makeSpeechGate(rate,followUp,wakeOnly=false){
+function makeSpeechGate(rate,followUp,wakeOnly=false,direct=false){
   let frames=0,voiced=0,silence=0,peak=.02,floor=.0015,started=false,sinceStart=0;
   return function measure(samples){
     const t=samples.length/rate;
@@ -18,10 +18,10 @@ function makeSpeechGate(rate,followUp,wakeOnly=false){
       silence+=t;
       if(!started&&silence>.25)voiced=0;
     }
-    const quiet=!started&&frames>(followUp?8:11);
+    const quiet=!direct&&!started&&frames>(followUp?8:11);
     if(started)sinceStart+=t;
     const complete=started&&silence>=(wakeOnly ? .57 : 1.05);
-    return {level:Math.min(1,rms*12),quiet,complete,started,limit:wakeOnly?sinceStart>=3.5:frames>=24};
+    return {level:Math.min(1,rms*12),quiet,complete,started,limit:wakeOnly?sinceStart>=3.5:direct?sinceStart>=24:frames>=24};
   };
 }
 
@@ -30,9 +30,10 @@ function matchesAuronWake(words){
   return words[0].conf>=.82&&words.every(w=>Number.isFinite(w.conf)&&w.conf>=.36)&&
     /^hey (?:aaron|or on|our own|erin|ron|are on)$/.test(words.map(w=>w.word).join(" "));
 }
-function captureEnglish({device,context,engine,visible,followUp,ready,level,partial,thinking,done,fail,quiet,woke}){
+function captureEnglish({device,context,engine,visible,followUp,ready,level,partial,thinking,done,fail,quiet,woke,direct=false}){
   let stream,input,processor,turn,timer,closed=false,ending=false,heard=false;
-  let waiting=!!woke,gate=makeSpeechGate(context.sampleRate,followUp,waiting);
+  direct=direct&&!woke;
+  let waiting=!!woke,gate=makeSpeechGate(context.sampleRate,followUp,waiting,direct);
   function release(){
     clearTimeout(timer);
     if(processor){processor.onaudioprocess=null;processor.disconnect();processor=null;}
@@ -82,7 +83,11 @@ function captureEnglish({device,context,engine,visible,followUp,ready,level,part
     input=context.createMediaStreamSource(stream);
     // Output is silence, never microphone monitoring.
     processor=context.createScriptProcessor(4096,1,1);
-    let prelude=[],checking=false;
+    let prelude=[],checking=false,beats=0;
+    function watchdog(){
+      clearTimeout(timer);
+      timer=setTimeout(()=>error(Error("No microphone signal. Tap Resume to try again.")),5000);
+    }
     function armWake(){
       // Only a separate, subsequent recording can go through the task router.
       // Never retain, display, or reuse pre-wake words as a request.
@@ -115,15 +120,16 @@ function captureEnglish({device,context,engine,visible,followUp,ready,level,part
       if(closed||ending||checking)return;
       if(!visible()){cancel();return;}
       try{
+        if(direct&&++beats%12===0)watchdog();
         const frame=event.inputBuffer.getChannelData(0).slice();
         const reading=gate(frame);
         level(reading.level);
         if(!heard){
           prelude.push(frame);
-          if(prelude.length>Math.ceil(context.sampleRate*.52/frame.length))prelude.shift();
+          if(prelude.length>Math.ceil(context.sampleRate*.7/frame.length))prelude.shift();
           if(reading.started){
             heard=true;
-            if(waiting){for(const sample of prelude)turn.pcm(sample);prelude=[];}
+            if(waiting||direct){for(const sample of prelude)turn.pcm(sample);prelude=[];}
             else startDecoder();
           }
         }else turn.pcm(frame);
@@ -137,7 +143,9 @@ function captureEnglish({device,context,engine,visible,followUp,ready,level,part
     input.connect(processor);processor.connect(context.destination);
     clearTimeout(timer);
     if(waiting)armWake();
-    timer=waiting?setTimeout(silent,300000):setTimeout(()=>error(Error("Listening stopped. Tap the mic to try again.")),26000);
+    // Keep the worker alive through silence. No idle frames reach the decoder.
+    if(direct){startDecoder();watchdog();}
+    else timer=waiting?setTimeout(silent,300000):setTimeout(()=>error(Error("Listening stopped. Tap the mic to try again.")),26000);
     ready();
   }).catch(e=>error(Error(e.name==="NotAllowedError"?
     "Microphone access is off. Allow the microphone for this site in Settings, then tap the mic.":

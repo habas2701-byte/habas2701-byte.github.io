@@ -524,3 +524,56 @@ test("Voice controls switch delivery, preview, save and cancel without changing 
   picker.value="expressive";picker.onchange();
   assert.ok(save.hidden&&dry.disabled);assert.equal(delivery.value,"auto");
 });
+
+test("Just talk waits through long silence and releases the mic before answering",async()=>{
+  const mic=mockMicrophone(48000);
+  const silence=new Float32Array(4096),v=new Float32Array(4096).fill(.032);
+  const frames=[],heard=[];
+  const opts={...mic,visible:()=>true,direct:true,level(){},partial(){},fail:assert.fail,ready(){},
+    thinking(){assert.equal(mic.stopped(),1);},quiet:()=>assert.fail("no idle timeout"),
+    done:words=>heard.push(words),engine:{begin(rate,handlers){
+      return {pcm(frame){frames.push(frame[0]);},cancel(){},end(){handlers.done([{word:"test",conf:1}]);}};
+    }}};
+  const turn=lib.captureEnglish(opts);
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    for(let i=0;i<1800;i++)mic.push(silence);
+    assert.deepEqual(frames,[]);
+    for(let i=0;i<4;i++)mic.push(v);
+    assert.ok(frames.length>=8&&frames.length<=14);
+    for(let i=0;i<9;i++)mic.push(silence);
+    assert.equal(mic.stopped(),0);
+    for(let i=0;i<4;i++)mic.push(v);
+    for(let i=0;i<15;i++)mic.push(silence);
+    assert.equal(heard.length,1);assert.equal(mic.stopped(),1);
+  }finally{turn.cancel();}
+});
+test("A second interpretation cannot silently change quantities, refusals or action risk",()=>{
+  for(const [text,alternate] of [["fifty minutes","fifteen minutes"],["do this","do not do this"],
+      ["call sam","tell sam"],["buy one book","buy two books"],["go now","never go now"]]){
+    const words=text.split(" ").map(word=>({word,conf:1}));words[0].alternate=alternate;
+    const out=R.transcript(words);
+    assert.equal(out.review,true,text);assert.equal(out.alternate,alternate);
+  }
+  assert.equal(R.transcript([{word:"hello",conf:1,alternate:"hi"}]).review,false);
+});
+
+test("Ambiguous microphone controls in an already listening session switch it off",()=>{
+  const ui=read("orb-ui.js");
+  const off=vm.runInNewContext(ui.slice(ui.indexOf("  function micOffRequest("),ui.indexOf("  function respondToVoice("))+"\nmicOffRequest",{wording:R});
+  for(const s of ["stop listening","start listening","it's not listening","please stop recording","turn off the mic","stop"])assert.ok(off(s),s);
+  for(const s of ["are you listening","start a business","i need advice","how do i stop listening to music"])assert.ok(!off(s),s);
+});
+test("Slower audio keeps the last partial overlap in bounds at phone sample rates",()=>{
+  const worker=read("speech-worker.js");
+  const stretch=vm.runInNewContext(worker.slice(worker.indexOf("  function slower("),worker.indexOf("  function accept("))+"\nslower");
+  for(const rate of [16000,44100,48000]){
+    const hop=Math.round(rate*.020);
+    for(const n of [125,137,156,199,237]){
+      const audio=new Float32Array(hop*n+137).fill(.05);
+      const stretched=stretch(audio,rate);
+      assert.equal(stretched.length,Math.floor(audio.length*1.28));
+      assert.ok(stretched.every(Number.isFinite));
+    }
+  }
+});
