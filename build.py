@@ -166,7 +166,7 @@ def package(project,version,expected):
     assert sri(script.encode()) in head and 'Auron '+version in script
     # The existing workflow pins the original standalone engine separately.
     engine_version=version
-    version='3.29'
+    version='3.30'
     head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Ultimate</title>')
     head=head.replace('Command guide','Find a skill').replace('All abilities','Find a skill')
     files={}
@@ -203,7 +203,7 @@ function changedOnDisk(){return raw!==localStorage.getItem(key);}
     if (R/'human-lines.json').exists():
         samples=json.loads((R/'human-lines.json').read_text())
         data=(R/'human-lines.bin').read_bytes()
-        assert sha(data)==samples['sha'] and len(data)<3_000_000
+        assert sha(data)==samples['sha'] and len(data)<4_100_000  # 27 short offline replies, 24 kHz mono PCM
         samples['path']='/human-'+samples['sha'][:24]+'.bin'
         files[samples['path']]=data
         butler['human']['samples']=samples

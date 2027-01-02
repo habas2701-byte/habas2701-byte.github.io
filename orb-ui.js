@@ -6,7 +6,7 @@ const Orbit=(()=>{
   const dictation=makeSpeechEngine(offlineSpeechPack);
   const wake=makeWakeLinks(window);
   const prefsKey="auron.english.preferences.v1";
-  let directTurn=false,resumeDirect=false;
+  let directTurn=false,resumeDirect=false,missedAt=0,pendingMath=null;
   let settingsVoice,followTimer,remaining=0,previous=null,conversation={},lastAnswer="",stepIndex=0;
   const wording=SpokenRequest;
   function preferences(){
@@ -111,7 +111,7 @@ const Orbit=(()=>{
   }
   function reset(idle=false){
     if(!more)return;
-    reasoning.reset();lastClock=0;
+    reasoning.reset();lastClock=0;pendingMath=null;missedAt=0;
     directTurn=false;resumeDirect=false;
     if(idle&&location.hash==="#iphone-actions")window.history.replaceState(null,"",location.pathname);
     needsTarget=false;watchStep=null;lastWeb=null;
@@ -232,7 +232,7 @@ const Orbit=(()=>{
     add(message,"p",r.text);
     const next=grid(body,"flow-actions");
     const text=r.title+". "+r.text;
-    const play=label(button(next,"",()=>say(text,play,false,q),"flow-speak","sound"),"Read aloud");
+    const play=label(button(next,"",()=>say(text,play,spoken==="english"&&play.textContent==="Retry audio",q),"flow-speak","sound"),"Read aloud");
     if(r.sale)button(next,"Review offer",()=>submit("review this offer"),"flow-link");
     if(r.link){
       const [name,open]=actions[r.link];
@@ -292,7 +292,7 @@ const Orbit=(()=>{
   }
   function submit(raw){
     const q=raw.trim();if(!q)return;
-    stopAudio();toggleMenu(false);
+    stopAudio();toggleMenu(false);pendingMath=null;
     if(!workspace.hidden)clearTopic();
     directTurn=false;
     if(/^(?:just talk|hands[ -]?free|open mic)$/i.test(q)){input.value="";directSettings();return;}
@@ -383,24 +383,24 @@ const Orbit=(()=>{
   }
   function speakPrompt(container,text,follow=false){
     if(document.hidden||!canListen())return;
-    const play=label(button(container,"",()=>say(text,play,false),"flow-speak","sound"),"Read prompt aloud");
+    const play=label(button(container,"",()=>say(text,play,follow),"flow-speak","sound"),"Read prompt aloud");
     try{say(text,play,follow);}catch{toast("Tap the speaker to hear the question.");}
   }
-  function reviewHeard(q,reason){
+  function reviewHeard(q,reason,prompt){
     panel("flow-open","Check what I heard");
     add(body,"h2","Did I hear you right?");
     add(body,"p",reason||"I’m unsure about a word. Correct the text below or try speaking again.");
     const bar=grid(body,"flow-actions");
-    button(bar,"Try again",()=>{input.value="";buttons();talk();},"flow-link");
+    button(bar,"Try again",()=>{input.value="";buttons();talk(false,null,false,directTurn&&preferences().direct);},"flow-link");
     // A repeat is a fresh utterance. Never run or publish rejected words.
-    if(directTurn&&preferences().direct&&!reason&&!wording.risky(wording.clean(q))){
+    if(directTurn&&preferences().direct&&!wording.risky(wording.clean(q))){
       button(body,"“"+q+"”",()=>{stopForAction();input.value=q.slice(0,800);input.focus();editing();},"flow-heard");
       input.value="";buttons();
       const clock=/\b(?:am or pm|a more pm|hundred .{0,8}rpm)\b/.test(q);
-      speakPrompt(bar,clock?humanLines.repeatTime:humanLines.repeatWords,true);
+      speakPrompt(bar,humanLines[prompt]||(clock?humanLines.repeatTime:humanLines.repeatWords),true);
     }else{
       input.value=q.slice(0,800);buttons();
-      speakPrompt(bar,humanLines.repeatWords);
+      speakPrompt(bar,humanLines[prompt]||humanLines.repeatWords);
     }
   }
   function heardText(q,text,play,follow=true){
@@ -1030,8 +1030,15 @@ const Orbit=(()=>{
     status.setAttribute("role","status");
     const bar=grid(body,"flow-actions"),choices=grid(body,"flow-actions");
     const task=new AbortController();
-    closeTask=()=>task.abort();
     const active=()=>!task.signal.aborted&&message.isConnected;
+    let pendingSound;
+    if(spoken&&typeof canListen==="function"&&canListen())pendingSound=setTimeout(()=>{
+      if(active()&&!speech&&canListen())speakPrompt(bar,humanLines.thinking);
+    },1300);
+    function doneWaiting(){
+      if(pendingSound){clearTimeout(pendingSound);pendingSound=null;if(speech)stopAudio();}
+    }
+    closeTask=()=>{task.abort();doneWaiting();};
     button(bar,"Cancel",()=>{stopForAction();clearTopic();},"flow-link");
     button(bar,"Edit",()=>{
       stopForAction();clearTopic();input.value=q;input.focus();editing();input.setSelectionRange(q.length,q.length);
@@ -1051,6 +1058,7 @@ const Orbit=(()=>{
     }
     function failed(reason){
       if(!active())return;
+      doneWaiting();
       if(old){showWeb(q,spoken,req,old,reason+" Showing your saved copy.");return;}
       status.textContent=reason;
       if(spoken)speakPrompt(bar,humanLines.failedSearch);
@@ -1058,6 +1066,7 @@ const Orbit=(()=>{
     }
     OrbWeb.investigate({...req,extended:true},task.signal).then(result=>{
       if(!active())return;
+      doneWaiting();
       if(result.choices.length){
         status.textContent="Which person did you mean?";
         if(spoken)speakPrompt(bar,"I found several possible matches. Pick the person on screen.");
@@ -1326,7 +1335,7 @@ const Orbit=(()=>{
     add(message,"p",r.answer,"flow-reply");
     const bar=grid(body,"flow-actions");
     const text=r.speech||(r.heading?r.heading+". ":"")+r.answer;
-    const play=label(button(bar,"",()=>say(text,play,false,q),"flow-speak","sound"),"Read aloud");
+    const play=label(button(bar,"",()=>say(text,play,spoken&&!r.pause&&!r.draft&&play.textContent==="Retry audio",q),"flow-speak","sound"),"Read aloud");
     if(r.draft){
       const draft=r.draft;
       const save=button(bar,"Save reminder",()=>{
@@ -1363,7 +1372,8 @@ const Orbit=(()=>{
     return wording.stop(clean)||/^(?:(?:turn|switch|shut) off (?:the )?(?:mic|microphone|just talk)|(?:pause|quit|end|start|stop|don't|do not|it's not|not) listening|(?:mute|disable) (?:the )?(?:mic|microphone)|stop recording)$/.test(clean);
   }
   function respondToVoice(words){
-    const {text:q,review,alternate,original}=wording.transcript(words);
+    const {text:q,review,alternate,original,prompt,local}=Foundation329.hearing(words);
+    const context=pendingMath;pendingMath=null;
     if(!q){voiceError(Error("I couldn’t make that out. Tap the mic to try again."));return;}
     const clean=wording.clean(q);
     const second=words[0].alternate;
@@ -1371,7 +1381,31 @@ const Orbit=(()=>{
       if(directTurn)disableDirect();else start();
       return;
     }
-    if(review){reviewHeard(q,alternate?"I also heard “"+alternate+"”. Check the wording before continuing.":null);return;}
+    if(review){reviewHeard(q,alternate?"I also heard “"+alternate+"”. Please repeat the question.":null,prompt);return;}
+    if(local){
+      lastClock=local.subject==="Clock"?Date.now():0;
+      previous=null;conversation={};lastWeb=null;lastSale=null;lastAnswer="";
+      talkReply(q,local);return;
+    }
+    if(/^(?:i feel|i am|i'm|i'm feeling) (?:so |a bit |really |very )?(?:overwhelmed|anxious|upset|scared|exhausted)(?: today| right now| at the moment| about .+| by .+)?$/.test(clean)){
+      if(!assisted(q,true))talkReply(q,{subject:"Here with you",privateTurn:true,answer:humanLines.quiet});
+      return;
+    }
+    const short=Foundation329.question(q);
+    if(short){
+      if(short==="listening"){talkReply(q,{answer:humanLines.listening});return;}
+      const now=new Date(),hour=now.getHours();
+      const when=now.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+      const period=hour<5?"night":hour<12?"morning":hour<18?"afternoon":"evening";
+      const answer=short==="date"?now.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"}):
+        (short==="period"?"It's "+period+" here. ":"")+"It’s "+when+".";
+      talkReply(q,{subject:"Clock",answer});return;
+    }
+    const math=Foundation329.mathTurn(clean,context,Date.now());
+    if(math){
+      pendingMath=math.next;
+      talkReply(q,{subject:"Calculation",answer:math.answer||humanLines.operation,privateTurn:true});return;
+    }
     if(!clean||/^(?:hi|hello|hey|you there|are you there|hey there)$/.test(clean)){
       talkReply(q,{answer:"I’m here. What’s on your mind?"});return;
     }
@@ -1417,13 +1451,16 @@ const Orbit=(()=>{
     // through ask(), saved command mappings or approval buttons.
     const today=date();
     const r=reasoning.reason(clean,state,conversation,today);
-    if(r?.unknown&&publicAnswer(q,true))return;
+    if(r?.unknown){
+      if(!publicAnswer(q,true))talkReply(q,{answer:humanLines.unclear});
+      return;
+    }
     if(r?.answer&&typeof r.answer==="string"){
       previous=null;lastSale=null;SoulXVI.carry(r,conversation);conversation=r;
       const subject=r.label==="Local calculation"?"Calculation":r.lesson?"Knowledge":r.sale?"Profit estimate":r.topic==="decision"?"Business":"Conversation";
       talkReply(q,{subject,answer:r.answer,heading:r.heading});return;
     }
-    if(!publicAnswer(q,true))talkReply(q,{answer:"I couldn’t connect that to a task or a saved answer. Could you put it another way?"});
+    if(!publicAnswer(q,true))talkReply(q,{answer:humanLines.unclear});
   }
   function voiceError(error){
     if(!canListen()||error.name==="AbortError")return;
@@ -1435,7 +1472,7 @@ const Orbit=(()=>{
       button(body,"Turn off Just talk",disableDirect,"flow-link");
     }
     button(body,"Voice settings",voiceOptions,"flow-link");buttons();
-    speakPrompt(body,"Voice has paused. Check the microphone message and tap to try again.");
+    speakPrompt(body,humanLines.micPaused);
   }
   function handleWake(){
     if(location.hash==="#just-talk"){
@@ -1716,7 +1753,7 @@ const Orbit=(()=>{
     closeTask=()=>{download?.abort();list?.removeEventListener?.("voiceschanged",refresh);};
   }
   function disableDirect(){
-    directTurn=false;resumeDirect=false;clearTimeout(followTimer);
+    directTurn=false;resumeDirect=false;pendingMath=null;clearTimeout(followTimer);
     if(preferences().direct)savePrefs({...preferences(),direct:false,directSearch:false});
     start();toast("Just talk is off.");
   }
@@ -1725,7 +1762,7 @@ const Orbit=(()=>{
     const pref=preferences();
     add(body,"h2","Just talk");
     add(body,"p","Speak without tapping or saying a wake phrase. The mic starts when you open Auron, pauses during replies and stops when you leave.");
-    add(body,"small","Nearby voices can trigger answers aloud. Audio stays here. Continuous listening uses more battery.");
+    add(body,"small","Ask in English at your usual pace. I’ll ask again if I miss a word. Nearby voices can trigger spoken answers. Audio stays here. Listening uses more battery.");
     const row=add(body,"label","","tap-setting");
     const search=add(row,"input");search.type="checkbox";search.checked=!!pref.directSearch;
     add(row,"span","Allow automatic web searches. Nearby speech could send search terms to public sites.");
@@ -1840,14 +1877,20 @@ const Orbit=(()=>{
           home.classList.remove("capture");home.classList.add("flow-wait");
           show("Thinking…");label(mic,"Cancel voice");
         },
-        done:words=>{
+        done:(words,signal)=>{
           if(!valid())return;
           cancel();
+          if(!words.length&&(!direct||signal?.speechLike&&(!missedAt||Date.now()-missedAt>15000))){
+            missedAt=Date.now();pendingMath=null;
+            talkReply("",{subject:"Listening",privateTurn:true,answer:humanLines.missed});
+            return;
+          }
           if(direct&&!words.length){
             // Do not speak into a quiet room or save background sounds.
             toast("I couldn’t make that out. Listening again…");
             talk(true,null,false,true);return;
           }
+          missedAt=0;
           try{respondToVoice(words);}catch(error){reviewHeard(wording.transcript(words).text,error.message);}
         },
         fail,
@@ -2062,7 +2105,7 @@ const Orbit=(()=>{
     };
     function leaveMic(){
       if(directTurn&&preferences().direct&&(recorder||speech||followTimer))resumeDirect=true;
-      directTurn=false;
+      directTurn=false;pendingMath=null;
       clearTimeout(followTimer);remaining=0;
       if(workspace.hidden)stopAudio();
       dictation.dispose();

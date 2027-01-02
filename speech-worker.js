@@ -55,26 +55,60 @@
     for(let i=0;i<frame.length;i++)engine.HEAPF32[offset+i]=Number.isFinite(frame[i])?frame[i]*32768:0;
     return recognizer.AcceptWaveform(pointer,frame.length);
   }
+  // A second acoustic pass has a very small vocabulary. It may supply
+  // evidence to the local arithmetic/clock readers only. Never replace
+  // the open dictation result, an action, or a search with this guess.
+  const numbers="zero oh one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand point";
+  const digits=new Set(numbers.split(" "));
+  const basics=["[unk]","don't","do not","not","no","cancel","stop listening","send","call","pay","buy",
+    "never","please","what is","what's","how much is","is","could you tell me","tell me","convert","i meant",
+    "from","to","in","and","of","by","are in","how many","there","it","now","the","for","this","that",...digits];
+  const clockGrammar=JSON.stringify([...basics,"am or pm","a m or p m","is it","in the morning","at night","noon",
+    "midnight","in twelve hour time","twenty four hour time","in military time","what time is it","hours","minutes"]);
+  const mathsGrammar=JSON.stringify([...basics,"plus","times","minus","divided by","multiplied by","calculate",
+    "percent of","percent","off","seconds","minutes","hours","days","weeks","months","years","are there in"]);
+  function secondPass(text){
+    if(count>rate*7||/\b(?:send|call|stop|not|never|cancel|pay|buy|cost|revenue|dollars?|euros?|pounds?|remind|alarm|schedule|set|open|order|sell|delete|message)\b|n't\b/.test(text))return null;
+    if(!/^(?:what|how|convert|is|his|calculate|could you|can you|tell me|while)\b/.test(text))return null;
+    const tokens=text.split(" "),n=tokens.filter(t=>digits.has(t)).length;
+    if((n||tokens.includes("free"))&&/\b(?:rpm|am|pm|[ap] m|hour time|military time|twelve time)\b/.test(text)&&
+       !/\b(?:am or pm|a m or p m|in (?:twelve|twenty four) hour time)$/.test(text.replace(/\bfree\b.*$/,"")))return clockGrammar;
+    if(!n)return null;
+    if(/\b(?:times|plus|minus|divided by|multiplied by|percent of) \w+$/.test(text)&&digits.has(tokens.at(-1))&&n>=2)return null;
+    if(n>=2||/\b(?:times?|plus|minus|percent|divided|seconds|minutes|hours|days|weeks)\b/.test(text))return mathsGrammar;
+    return null;
+  }
+  function replay(input,grammar){
+    closeTurn();
+    recognizer=grammar?new engine.Recognizer(model,rate,grammar):new engine.Recognizer(model,rate);
+    recognizer.SetWords(true);
+    for(let i=0;i<input.length;i+=4096){
+      if(accept(input.subarray(i,i+4096)))commit(recognizer.Result());
+    }
+    commit(recognizer.FinalResult());
+    return words;
+  }
   function retryFast(){
-    if(!clip||words.length<3||last<=first)return;
-    const pace=words.length/(last-first);
-    // Word confidence alone misses dropped syllables in fast questions.
-    // Bound a second decode to a short clip. Never retry wake detection.
-    if(!(pace>=3.7&&words.some(w=>w.conf<.84))&&
-       !(count<=rate*7&&(pace>=4.5||pace>=3&&words.some(w=>w.conf<.66))))return;
+    if(!clip||count<rate*.25)return;
     const original=words;
+    const text=original.map(w=>w.word).join(" ");
+    const grammar=secondPass(text);
+    const pace=last>first?words.length/(last-first):0;
+    const fast=words.length>=3&&((pace>=3.7&&words.some(w=>w.conf<.84))||
+      (count<=rate*7&&(pace>=4.5||pace>=3&&words.some(w=>w.conf<.66))));
+    if(!grammar&&!fast)return;
     const input=new Float32Array(count);
     let at=0;
     for(const frame of clip){input.set(frame,at);at+=frame.length;}
-    const slow=slower(input,rate);
-    closeTurn();
-    recognizer=new engine.Recognizer(model,rate);
-    recognizer.SetWords(true);
-    for(let i=0;i<slow.length;i+=4096){
-      if(accept(slow.subarray(i,i+4096)))commit(recognizer.Result());
+    if(grammar){
+      const other=replay(input,grammar);
+      words=original;
+      if(other.length>=3&&other.length<=20&&other.every(w=>w.word!=="[unk]"&&w.conf>=.30&&(!digits.has(w.word)||w.conf>=.76))){
+        words[0].localReading=other.map(w=>w.word).join(" ");
+      }
+      return;
     }
-    commit(recognizer.FinalResult());
-    const candidate=words;
+    const candidate=replay(slower(input,rate),null);
     const score=list=>list.reduce((s,w)=>s+w.conf,0)/list.length;
     const overlap=candidate.filter(w=>original.some(a=>a.word===w.word)).length;
     const choose=overlap>=.6*Math.max(original.length,candidate.length)&&

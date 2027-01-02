@@ -1,5 +1,5 @@
 {
-  "sha": "c11c33b2157152e0c2d09982181e1a7fe305dc6f2dfa6157d592ca1965bd2aba",
+  "sha": "947e7893f596614de3ef8c615c5902baa1ca8fa86b26a5a49e0c3352a6b4f9fe",
   "index": {
     "[\"You've been looking after everyone else. Who's been looking after you?\",[\"gentle\",\"gentle\"]]": [
       0,
@@ -76,6 +76,38 @@
     "[\"I couldn't verify that.\",[\"neutral\"]]": [
       2774544,
       102508
+    ],
+    "[\"I heard you, but I missed the words. Try once more.\",[\"neutral\",\"neutral\"]]": [
+      2877052,
+      174978
+    ],
+    "[\"Could you repeat the numbers and the operation?\",[\"neutral\"]]": [
+      3052030,
+      156308
+    ],
+    "[\"I missed part of the name. Who did you mean?\",[\"neutral\",\"neutral\"]]": [
+      3208338,
+      153472
+    ],
+    "[\"The microphone paused. Tap to try again.\",[\"neutral\",\"neutral\"]]": [
+      3361810,
+      157054
+    ],
+    "[\"I didn't quite follow. Could you put it another way?\",[\"neutral\",\"neutral\"]]": [
+      3518864,
+      174320
+    ],
+    "[\"Yes, I can hear you.\",[\"neutral\"]]": [
+      3693184,
+      95420
+    ],
+    "[\"Let me check that.\",[\"neutral\"]]": [
+      3788604,
+      83368
+    ],
+    "[\"Should I add, subtract, multiply or divide?\",[\"neutral\"]]": [
+      3871972,
+      171914
     ]
   }
 }

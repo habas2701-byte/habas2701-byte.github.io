@@ -1,7 +1,7 @@
 /* One bounded turn. A pause ends the whole thought; decoder-internal word
    boundaries never submit commands. Frames are transferred, never saved. */
 function makeSpeechGate(rate,followUp,wakeOnly=false,direct=false){
-  let stable=0,previousRms=0,room=0;
+  let stable=0,previousRms=0,room=0,modulated=0;
   let frames=0,voiced=0,silence=0,peak=.02,floor=.0015,started=false,sinceStart=0;
   return function measure(samples){
     const t=samples.length/rate;
@@ -28,16 +28,17 @@ function makeSpeechGate(rate,followUp,wakeOnly=false,direct=false){
     const loud=!background&&rms>Math.max(.0024,Math.min(.025,floor*2.45),peak*.052,room*1.38);
     if(loud){
       silence=0;voiced+=t;
+      if(high>low*1.75&&high>.003)modulated+=t;
       if(voiced>=.115)started=true;
     }else{
       floor=floor*.88+Math.min(.012,rms,room||.002)*.12;
       silence+=t;
-      if(!started&&silence>.25)voiced=0;
+      if(!started&&silence>.25){voiced=0;modulated=0;}
     }
     const quiet=!direct&&!started&&frames>(followUp?8:11);
     if(started)sinceStart+=t;
     const complete=started&&silence>=(wakeOnly ? .57 : 1.05);
-    return {level:Math.min(1,rms*12),quiet,complete,started,limit:wakeOnly?sinceStart>=3.5:direct?sinceStart>=24:frames>=24};
+    return {speechLike:voiced>=.32&&modulated>=.16,level:Math.min(1,rms*12),quiet,complete,started,limit:wakeOnly?sinceStart>=3.5:direct?sinceStart>=24:frames>=24};
   };
 }
 
@@ -99,7 +100,7 @@ function captureEnglish({device,context,engine,visible,followUp,ready,level,part
     input=context.createMediaStreamSource(stream);
     // Output is silence, never microphone monitoring.
     processor=context.createScriptProcessor(4096,1,1);
-    let prelude=[],checking=false,beats=0;
+    let prelude=[],checking=false,beats=0,speechLike=false,hadPartial=false;
     function watchdog(){
       clearTimeout(timer);
       timer=setTimeout(()=>error(Error("No microphone signal. Tap Resume to try again.")),5000);
@@ -122,11 +123,11 @@ function captureEnglish({device,context,engine,visible,followUp,ready,level,part
     }
     function startDecoder(){
       turn=engine.begin(context.sampleRate,{
-        partial:text=>{if(!closed&&!ending&&visible())partial(text);},
+        partial:text=>{if(!closed&&!ending&&visible()){if(text.trim())hadPartial=true;partial(text);}},
         done:words=>{
           if(closed||!ending)return;
           cancel();
-          if(visible())done(words);
+          if(visible())done(words,{speechLike:speechLike||hadPartial});
         },fail:error
       });
       for(const frame of prelude)turn.pcm(frame);
@@ -139,6 +140,7 @@ function captureEnglish({device,context,engine,visible,followUp,ready,level,part
         if(direct&&++beats%12===0)watchdog();
         const frame=event.inputBuffer.getChannelData(0).slice();
         const reading=gate(frame);
+        if(!waiting)speechLike=reading.speechLike;
         level(reading.level);
         if(!heard){
           prelude.push(frame);

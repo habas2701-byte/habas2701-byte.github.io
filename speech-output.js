@@ -59,6 +59,14 @@ function replyPause(line,pace,classic=false,delivery="neutral"){
 }
 // All preview lines and quick conversational responses are original.
 const humanLines={
+  missed:"I heard you, but I missed the words. Try once more.",
+  numbers:"Could you repeat the numbers and the operation?",
+  checkName:"I missed part of the name. Who did you mean?",
+  micPaused:"The microphone paused. Tap to try again.",
+  unclear:"I didn't quite follow. Could you put it another way?",
+  listening:"Yes, I can hear you.",
+  thinking:"Let me check that.",
+  operation:"Should I add, subtract, multiply or divide?",
   repeatTime:"Could you repeat the time?",
   repeatWords:"Could you say that again?",
   search:"Tap Search to look that up.",
@@ -199,13 +207,15 @@ function makeReplyVoice(host,pack,openAudio,notify){
     const rate=Math.min(1.17,Math.max(.82,Number(pace)||1));
     const paceFactor=bank===human?1:["calm","butler","measured"].includes(style) ? .96:style==="bright"?1.045:1;
     let closed=false,timer,deadline,source,request,native,played=false,context,instant;
+    let startup,usingDevice=false;
+    const attempted=new Set();
     const abort=new AbortController(),listeners=[];
     const node={onended:null,completed:false,stop:()=>finish(false),
       addEventListener(type,fn){if(type==="ended")listeners.push(fn);}};
     function finish(ok,message){
       if(closed)return;
       closed=true;node.completed=ok;
-      clearTimeout(timer);clearTimeout(deadline);abort.abort();request?.cancel();
+      clearTimeout(timer);clearTimeout(deadline);clearTimeout(startup);abort.abort();request?.cancel();
       status("");
       if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();source=null;}
       if(native){native.onend=native.onerror=null;host.speechSynthesis.cancel();native=null;}
@@ -223,12 +233,21 @@ function makeReplyVoice(host,pack,openAudio,notify){
       if(!voice||voice.localService!==true||!host.SpeechSynthesisUtterance){
         finish(false,"Choose an installed voice in Voice settings.");return;
       }
+      usingDevice=true;clearTimeout(startup);attempted.add(id);
       const u=native=new host.SpeechSynthesisUtterance(lines.join(" "));
       u.voice=voice;u.lang=voice.lang;u.rate=.95*rate*paceFactor;u.pitch=.90;
-      u.onstart=()=>{if(!closed)pulse(.48);};
+      u.onstart=()=>{if(!closed&&native===u){played=true;pulse(.48);}};
       u.onboundary=()=>{if(!closed)pulse(.82);};
-      u.onend=()=>{native=null;finish(true);};
-      u.onerror=()=>finish(false,"Tap the speaker, or choose another installed voice.");
+      u.onend=()=>{if(native===u){native=null;finish(true);}};
+      u.onerror=()=>{
+        if(closed||native!==u)return;
+        native=null;
+        const next=installed().find(v=>!attempted.has("device:"+v.voiceURI));
+        if(!played&&next&&attempted.size<2){
+          try{device("device:"+next.voiceURI);return;}catch{}
+        }
+        finish(false,"Tap the speaker, or choose another installed voice.");
+      };
       watchdog(46000);host.speechSynthesis.speak(u);
     }
     function render(index){
@@ -239,32 +258,45 @@ function makeReplyVoice(host,pack,openAudio,notify){
     }
     function fail(){
       if(closed)return;
+      if(usingDevice)return;
       if(isPack&&!played&&installed().length){
+        clearTimeout(startup);abort.abort();request?.cancel();status("");
         notify("British voice unavailable. Using an installed voice.");
-        try{device("device:"+installed()[0].voiceURI);return;}catch{}
+        try{device("device:"+installed()[0].voiceURI);return;}catch{usingDevice=false;}
       }
       finish(false,"Speech paused. Check Voice settings or tap the speaker to retry.");
     }
     async function play(){
-      if(!isPack){device(pref);return;}
+      if(!isPack){
+        try{device(pref);}catch{finish(false,"Couldn’t start your installed voice. Tap to retry.");}
+        return;
+      }
+      // Never leave a person waiting behind a model download when a
+      // confirmed local voice is available. Do not start a second speaker
+      // after any sound has started, even if a later sentence stalls.
+      startup=setTimeout(()=>{
+        if(!closed&&!usingDevice&&!played&&installed().length)fail();
+      },4500);
       context=openAudio();
       watchdog(detailed?180000:80000);
       let announced=false;
       if(turns?.length===1&&rate*paceFactor===1){
         instant=await humanSample(host,pack.human.samples,turns[0],abort.signal);
-        if(closed)return;
+        if(closed||usingDevice)return;
       }
       if(!instant)await bank.prepare(abort.signal,n=>{
-        if(!closed&&detailed)status(n<100?"Loading voice · "+n+"%":"Preparing voice…");
-        if(!closed&&!announced&&n<100&&host.navigator?.onLine!==false){
+        if(!closed&&!usingDevice&&detailed)status(n<100?"Loading voice · "+n+"%":"Preparing voice…");
+        if(!closed&&!usingDevice&&!announced&&n<100&&host.navigator?.onLine!==false){
           announced=true;notify(bank===human?"Loading Human Voice…":detailed?"Loading Expressive…":"Loading the British voice…");
         }
       });
-      if(closed)return;
+      if(closed||usingDevice)return;
       if(context.state!=="running"){
-        watchdog(3000);await context.resume();
-        if(closed)return;
-        if(context.state!=="running"){finish(false,"Tap the speaker to allow audio.");return;}
+        clearTimeout(deadline);
+        deadline=setTimeout(()=>{if(!usingDevice)fail();},3000);
+        await context.resume();
+        if(closed||usingDevice)return;
+        if(context.state!=="running"){fail();return;}
       }
       const renderLimit=detailed?60000:18000;
       watchdog(renderLimit);
@@ -275,16 +307,16 @@ function makeReplyVoice(host,pack,openAudio,notify){
       if(bank===expressive&&lines.length===2&&lines.join(" ").length<=80){
         status("Preparing speech…");
         const first=await pending;
-        if(closed)return;
+        if(closed||usingDevice)return;
         watchdog(renderLimit);
         prepared=await render(1);
-        if(closed)return;
+        if(closed||usingDevice)return;
         pending=Promise.resolve(first);
       }
       for(let i=0;i<lines.length;i++){
         if(detailed&&!instant)status("Preparing speech…");
         const samples=await pending;
-        if(closed)return;
+        if(closed||usingDevice)return;
         status("");
         const buffer=context.createBuffer(1,samples.length,sampleRate);
         buffer.getChannelData(0).set(samples);
@@ -294,7 +326,7 @@ function makeReplyVoice(host,pack,openAudio,notify){
         const untilEnd=new Promise(resolve=>{current.onended=resolve;});
         const start=context.currentTime;
         watchdog(Math.max(10000,buffer.duration*2000+3000));
-        current.start();played=true;
+        current.start();played=true;clearTimeout(startup);
         const animate=()=>{
           if(closed||source!==current)return;
           const pos=Math.floor((context.currentTime-start)*sampleRate*current.playbackRate.value);
@@ -309,12 +341,12 @@ function makeReplyVoice(host,pack,openAudio,notify){
           pending.catch(()=>{});
         }
         await untilEnd;
-        if(closed)return;
+        if(closed||usingDevice)return;
         source=null;current.disconnect();pulse(0);
         if(i+1<lines.length){
           watchdog(renderLimit);
           await new Promise(resolve=>{timer=setTimeout(resolve,replyPause(lines[i],rate*paceFactor,bank===classic,moods[i]));});
-          if(closed)return;
+          if(closed||usingDevice)return;
         }
       }
       finish(true);

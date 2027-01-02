@@ -51,11 +51,11 @@ const SpokenRequest=(()=>{
   function clean(raw){
     let s=raw.toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[.!?]+$/,"")
       .replace(/[,;](?!\d)/g," ").replace(/\s+/g," ").trim()
-      .replace(/^(?:(?:well|uh|um|okay|ok|so|alright|actually|please) )+/,"")
+      .replace(/^(?:(?:well|uh|um|erm|okay|ok|so|alright|actually|please|quick question) )+/,"")
       .replace(/^(?:hey |hi |hello )?(?:auron|aaron|orion|oran|aura|jarvis|genesis)\b[ ]*/,"")
       .replace(/^hey (?=(?:please|can you|would you|could you|i |what |how |tell me|help me|plan |check ))/,"")
-      .replace(/^(?:(?:hey|please|could you|can you|would you|will you|i need you to|i'd like you to|i would like you to|just|maybe|kindly|quickly|go ahead and) )+/,"")
-      .replace(/(?: for me| please| real quick| thanks| thank you| if you can)+$/,"")
+      .replace(/^(?:(?:hey|um|uh|erm|please|could you|can you|would you|will you|i need you to|i'd like you to|i would like you to|just|maybe|kindly|quickly|go ahead and) )+/,"")
+      .replace(/(?: for me| please| real quick| thanks| thank you| if you can| if you would)+$/,"")
       .replace(/^tell me (what|how|where|when|who|why) /,"$1 ")
       .replace(/\ba (hundred|thousand)\b/g,"one $1")
       .replace(/\b(an? )?hour and a half\b/g,"90 minutes")
@@ -77,7 +77,7 @@ const SpokenRequest=(()=>{
       (conf<.77&&(small.includes(word)||tens.includes(word)||/^(hundred|thousand|point|euros?|dollars?|pounds?|minus|not|don't)$/.test(word))));
     const alt=words[0].alternate;
     const critical=s=>s.split(" ").filter(word=>small.includes(word)||tens.includes(word)||
-      /^(hundred|thousand|million|point|percent|euros?|dollars?|pounds?|minus|plus|not|no|never|stop|cancel|without|.*n't|minutes?|hours?|days?)$/.test(word)).join(" ");
+      /^(hundred|thousand|million|point|percent|euros?|dollars?|pounds?|minus|plus|times|divided|multiplied|off|before|after|not|no|never|stop|cancel|without|.*n't|minutes?|hours?|days?)$/.test(word)).join(" ");
     const factual=s=>/^(?:who|where|when|how old|how much|how many|what time)\b/.test(clean(s));
     const conflict=!!alt&&(critical(text)!==critical(alt)||risky(text)!==risky(alt)||
       (factual(text)||factual(alt))&&clean(text)!==clean(alt)||
@@ -131,7 +131,7 @@ const SpokenRequest=(()=>{
       if(change&&!/^(?:my |a new |last |this |today|tomorrow|\d)/.test(change[1]))
         return {kind:previous.kind,topic:change[1]};
     }
-    if(/^(?:what time it is|what's the time now|what time is it right now|do you know (?:the time|what time it is)|tell me the time)$/.test(q))return {kind:"time"};
+    if(/^(?:what time it is(?: right now)?|what's the time now|what time is it right now|do you know (?:the time|what time it is)|tell me the time)$/.test(q))return {kind:"time"};
     if(/^(?:what(?:'s| is) (?:on (?:my |the )?(?:agenda|calendar|schedule)|my (?:plan|schedule|agenda))(?: for)?(?: today)?|what should i (?:focus on|do first|tackle|prioriti[sz]e)(?: today| now| next)?|what do i (?:need|have) to do(?: today| first)?|what (?:should|can) i (?:do|work on) (?:first|today|right now)|(?:help me |let's )?(?:organize|organise|schedule|plan out|map out|structure) (?:my |the )?(?:day|today)|make me a plan for today|help me (?:plan|organize) (?:my |the )?day)$/.test(q))return {kind:"day"};
     if(/^(?:catch me up|bring me up to speed|(?:give me|what is|what's) (?:a |my |the )?(?:morning |quick |daily )?(?:update|overview|brief|summary)|what(?:'s| is) going on today|how(?:'s| is) my day looking)$/.test(q))return {kind:"brief"};
     if(/^(?:do i have (?:any |anything )?(?:reminders?|deadlines?|due|coming up)(?: today| soon)?|what(?:'s| is| are) (?:due|coming up|my deadlines|my reminders)(?: for)?(?: next| today| soon)?|read (?:me )?my reminders)$/.test(q))return {kind:"due"};
