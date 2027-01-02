@@ -1,6 +1,7 @@
 /* One bounded turn. A pause ends the whole thought; decoder-internal word
    boundaries never submit commands. Frames are transferred, never saved. */
 function makeSpeechGate(rate,followUp,wakeOnly=false,direct=false){
+  let stable=0,previousRms=0,room=0;
   let frames=0,voiced=0,silence=0,peak=.02,floor=.0015,started=false,sinceStart=0;
   return function measure(samples){
     const t=samples.length/rate;
@@ -9,12 +10,27 @@ function makeSpeechGate(rate,followUp,wakeOnly=false,direct=false){
     for(const n of samples)power+=n*n;
     const rms=Math.sqrt(power/samples.length);
     peak=Math.max(rms,peak*.974);
-    const loud=rms>Math.max(.0032,Math.min(.025,floor*2.7),peak*.062);
+    // A fan or hiss should not hold the mic open indefinitely. Estimate
+    // steady background only from low-variation, non-constant frames.
+    let low=Infinity,high=0;
+    for(let i=0;i<samples.length;i+=256){
+      let e=0;const end=Math.min(samples.length,i+256);
+      for(let j=i;j<end;j++)e+=samples[j]*samples[j];
+      const energy=Math.sqrt(e/(end-i));
+      low=Math.min(low,energy);high=Math.max(high,energy);
+    }
+    const uniform=high>low&&high<low*1.5&&rms>.0005;
+    stable=uniform&&Math.abs(rms-previousRms)<.12*rms?stable+t:0;
+    previousRms=rms;
+    if(stable>=.24)room=Math.min(.028,rms);
+    else if(rms<room)room=Math.max(rms,room*.72);
+    const background=uniform&&(!started||stable>=.24)&&rms<.04;
+    const loud=!background&&rms>Math.max(.0024,Math.min(.025,floor*2.45),peak*.052,room*1.38);
     if(loud){
       silence=0;voiced+=t;
       if(voiced>=.115)started=true;
     }else{
-      floor=floor*.88+Math.min(.012,rms)*.12;
+      floor=floor*.88+Math.min(.012,rms,room||.002)*.12;
       silence+=t;
       if(!started&&silence>.25)voiced=0;
     }
@@ -126,7 +142,7 @@ function captureEnglish({device,context,engine,visible,followUp,ready,level,part
         level(reading.level);
         if(!heard){
           prelude.push(frame);
-          if(prelude.length>Math.ceil(context.sampleRate*.7/frame.length))prelude.shift();
+          if(prelude.length>Math.ceil(context.sampleRate*.82/frame.length))prelude.shift();
           if(reading.started){
             heard=true;
             if(waiting||direct){for(const sample of prelude)turn.pcm(sample);prelude=[];}

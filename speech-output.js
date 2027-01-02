@@ -59,6 +59,10 @@ function replyPause(line,pace,classic=false,delivery="neutral"){
 }
 // All preview lines and quick conversational responses are original.
 const humanLines={
+  repeatTime:"Could you repeat the time?",
+  repeatWords:"Could you say that again?",
+  search:"Tap Search to look that up.",
+  failedSearch:"I couldn't verify that.",
   auto:"You've been looking after everyone else. Who's been looking after you?",
   gentle:"You sound tired. Shall we leave it till tomorrow?",
   firm:"Now, hang on a minute. What if you're wrong?",

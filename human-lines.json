@@ -1,5 +1,5 @@
 {
-  "sha": "80810bfb6db4b7201fa03732c861e88860ae38a554acb671bd3aa66b0ac9018a",
+  "sha": "c11c33b2157152e0c2d09982181e1a7fe305dc6f2dfa6157d592ca1965bd2aba",
   "index": {
     "[\"You've been looking after everyone else. Who's been looking after you?\",[\"gentle\",\"gentle\"]]": [
       0,
@@ -60,6 +60,22 @@
     "[\"Check what this shortcut does before running it. It may make changes in other apps.\",[\"neutral\",\"neutral\"]]": [
       2208828,
       246252
+    ],
+    "[\"Could you repeat the time?\",[\"neutral\"]]": [
+      2455080,
+      103222
+    ],
+    "[\"Could you say that again?\",[\"neutral\"]]": [
+      2558302,
+      103718
+    ],
+    "[\"Tap Search to look that up.\",[\"neutral\"]]": [
+      2662020,
+      112524
+    ],
+    "[\"I couldn't verify that.\",[\"neutral\"]]": [
+      2774544,
+      102508
     ]
   }
 }

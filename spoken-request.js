@@ -78,8 +78,19 @@ const SpokenRequest=(()=>{
     const alt=words[0].alternate;
     const critical=s=>s.split(" ").filter(word=>small.includes(word)||tens.includes(word)||
       /^(hundred|thousand|million|point|percent|euros?|dollars?|pounds?|minus|plus|not|no|never|stop|cancel|without|.*n't|minutes?|hours?|days?)$/.test(word)).join(" ");
-    const conflict=!!alt&&(critical(text)!==critical(alt)||risky(text)!==risky(alt));
-    return {text,review:weak||average<.74||text.length>500||conflict,...(conflict?{alternate:alt}:{})};
+    const factual=s=>/^(?:who|where|when|how old|how much|how many|what time)\b/.test(clean(s));
+    const conflict=!!alt&&(critical(text)!==critical(alt)||risky(text)!==risky(alt)||
+      (factual(text)||factual(alt))&&clean(text)!==clean(alt)||
+      /\b(?:am|pm|o'clock|noon|midnight|percent|revenue|spent|costs?)\b/.test(text+" "+alt)&&clean(text)!==clean(alt));
+    // Never auto-rewrite a person's name, an amount or a disallowed action.
+    // Restrict wake-like repairs to read-only, local clock questions.
+    const local=text.match(/^(?:hearing|hey (?:run|our own|or on|erin|ron)|hey) (what time is it(?: now)?|what is the time|what day is it)$/);
+    if(local&&(!alt||alt.endsWith(local[1]))&&words.slice(-local[1].split(" ").length).every(w=>w.conf>=.78))
+      return {text:local[1],review:false,original:text};
+    const unclear=/^(?:he was|here is|no old is|who was it)\s+[a-z]+ [a-z]+$/.test(text)||
+      /^(?:his|is) .+\brpm$/.test(text)||/\bfree (?:and|in) (?:am|pm)\b/.test(text)||
+      /\b(?:a more pm|know em rpm)\b/.test(text);
+    return {text,review:unclear||weak||average<.74||text.length>500||conflict,...(conflict?{alternate:alt}:{})};
   }
   const action=/^(?:i (?:want|need) to |help me |let's |go |please )?(?:buy|order|sell (?!\d)|purchase|subscribe|trade|invest|place|book|send|post|publish|call|message|email|delete|clear|remove|pay|spend|withdraw|transfer|approve|share|sign|connect|export|upload|execute|install|open|run (?!the war room|war room|opportunity hunter))\b/;
   function risky(q){

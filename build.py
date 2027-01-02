@@ -54,6 +54,7 @@ def shortcut_script(script):
     intent=(R/'orb-tasks.js').read_text().split('  function run(task,',1)[0]+'  return {intent};\n}'
     spoken=(R/'spoken-request.js').read_text()
     spoken=spoken[spoken.index('const SpokenRequest='):spoken.index('  function saleChange(')]+'  return {clean,task,risky,stop};\n})();'
+    spoken+='\n'+(R/'foundation329.js').read_text()+'\n'
     parts=['const Core=(()=>{\n'+core+'  return {currencies,amount,cents,quick};\n})();',maths,
            concepts,'const C=Core;\n'+launch,intent,spoken]
     template=(R/'hands-free.js').read_text()
@@ -69,6 +70,12 @@ def orb_upgrade(script,pack,helper,butler):
         if script.count(before)!=1:
             raise ValueError('Check orb integration at '+before[:68])
         script=script.replace(before,after,1)
+    # Do not let a probabilistic story guess become a financial answer.
+    replace('    const close=!proof&&next&&first.score-next.score<1.6;',
+            '    if(!proof&&Foundation329.financial(s))return null;\n    const close=!proof&&next&&first.score-next.score<1.6;')
+    # A numerical resemblance alone is not evidence of a packing task.
+    replace('if(r.uncertain||!Object.hasOwn(questions,k))return null;',
+            'if(r.uncertain||!Object.hasOwn(questions,k)||k==="bundle"&&!Foundation329.supported(q))return null;')
     # Strip the historical directories at the verified source boundary.
     # Keep every tool handler and its existing data and approval checks.
     for start,end,name in [('function guide(){','const actions={war:', 'guide'),
@@ -135,7 +142,7 @@ function speak(text,btn,question=""){
     app+=(R/'skill-lab.js').read_text()+'\n'+(R/'dialogue.js').read_text()+'\n'
     app+='\n'.join((R/path).read_text() for path in ('cognition317.js','evolution-device.js','venture317.js','venture-device.js'))+'\n'
     app+='\n'.join((R/path).read_text() for path in ('induction318.js','exceptions318.js','practice318.js','reason318.js','autodidact318.js','learn-ui318.js'))+'\n'
-    app+='\n'.join((R/path).read_text() for path in ('orb-tasks.js','orb-voice.js','spoken-request.js','speech-engine.js','speech-input.js','speech-output.js','wake.js','orb-assistant.js','orb-sources.js','orb-web.js','orb-study.js','research320.js','study-graph.js','study-cycle.js','study-device.js','operation-lab.js','method-lab.js','method-answers.js','method-device.js','public-study.js','orb-ui.js'))
+    app+='\n'.join((R/path).read_text() for path in ('orb-tasks.js','orb-voice.js','spoken-request.js','foundation329.js','speech-engine.js','speech-input.js','speech-output.js','wake.js','orb-assistant.js','orb-sources.js','orb-web.js','orb-study.js','research320.js','study-graph.js','study-cycle.js','study-device.js','operation-lab.js','method-lab.js','method-answers.js','method-device.js','public-study.js','orb-ui.js'))
     app+='\nconst replyVoice=makeReplyVoice(window,offlineButlerPack,audioDevice,toast);\n'
     replace('initData();initDomain();Orb.init();setupSync();',app+'\ninitData();initDomain();Orbit.init();Orb.init();setupSync();')
     return script
@@ -159,7 +166,7 @@ def package(project,version,expected):
     assert sri(script.encode()) in head and 'Auron '+version in script
     # The existing workflow pins the original standalone engine separately.
     engine_version=version
-    version='3.28'
+    version='3.29'
     head=head.replace('<title>Auron · Cognitive Reconstruction</title>','<title>Auron · Ultimate</title>')
     head=head.replace('Command guide','Find a skill').replace('All abilities','Find a skill')
     files={}

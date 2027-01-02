@@ -56,8 +56,12 @@
     return recognizer.AcceptWaveform(pointer,frame.length);
   }
   function retryFast(){
-    if(!clip||words.length<3||last<=first||words.length/(last-first)<3.7||
-       !words.some(w=>w.conf<.84))return;
+    if(!clip||words.length<3||last<=first)return;
+    const pace=words.length/(last-first);
+    // Word confidence alone misses dropped syllables in fast questions.
+    // Bound a second decode to a short clip. Never retry wake detection.
+    if(!(pace>=3.7&&words.some(w=>w.conf<.84))&&
+       !(count<=rate*7&&(pace>=4.5||pace>=3&&words.some(w=>w.conf<.66))))return;
     const original=words;
     const input=new Float32Array(count);
     let at=0;

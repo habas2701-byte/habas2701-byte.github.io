@@ -42,6 +42,8 @@ function reply(raw){
   if(/^(?:battery|battery level|check (?:my )?battery|how much battery (?:do i have|is left)|what(?:'s| is) (?:my |the )?battery(?: (?:level|percentage))?)$/.test(q))return power()||"The battery reading is unavailable.";
   if(/^(?:date|what(?:'s| is) (?:the |today's )?date(?: today)?|what (?:day|date) is (?:it|today)(?: today)?)$/.test(q))return "Today is "+date()+".";
   if(/\b(?:my |our )(?:calendar|schedule|agenda|accounts?|notes?|records?|expenses?|balance|messages?|contacts?|appointments?)\b/.test(q))return privacy;
+  const plain=Foundation329.solve(q);
+  if(plain)return plain.answer;
   const calc=Quantities.solve(q,{});
   if(calc)return calc.answer;
   const explanation=concept(q,{});

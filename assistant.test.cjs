@@ -212,7 +212,7 @@ function webFixture(){
   };
   const ctx={OperationLab:lib.OperationLab,makeMethodDevice:lib.makeMethodDevice,MethodLab:lib.MethodLab,MethodAnswers:lib.MethodAnswers,crypto:crypto.webcrypto,
     makeStudyDevice:o=>lib.makeStudyDevice({...o,read}),input:{blur:nop},buttons:nop,panel(){ctx.clearTopic();},body:{},add:element,grid:element,document:{hidden:false},
-    state:s,directTurn:false,preferences:()=>({directSearch:false}),OrbWeb:{...W,investigate:(req,signal)=>W.investigate(req,signal,read)},AbortController,stopForAction:nop,
+    humanLines:vm.runInNewContext(src("speech-output.js")+"\nhumanLines"),prompts:[],stopAudio:nop,speakPrompt(_,text){ctx.prompts.push(text);},state:s,directTurn:false,preferences:()=>({directSearch:false}),OrbWeb:{...W,investigate:(req,signal)=>W.investigate(req,signal,read)},AbortController,stopForAction:nop,
     clearTopic(){ctx.closeTask?.();},closeTask:null,button(p,label,fn){buttonsByLabel.set(label,fn);return element();},
     localStorage:{getItem:k=>prefs.get(k)??null,setItem:(k,v)=>prefs.set(k,v)},persistent:true,confirm:()=>true,recent:[],
     date:()=>today,update:fn=>{fn(s);Core.validate(s,Neural);},start:nop,taught:()=>false,Neural,
@@ -227,6 +227,7 @@ test("Just talk does not send nearby conversation to public providers without a 
   assert.equal(f.publicAnswer("who is cristiano ronaldo",true,true),true);
   assert.equal(f.requests.length,0);
   assert.ok(f.buttonsByLabel.has("Keep listening"));
+  assert.match(f.ctx.prompts[0],/tap Search/i);
   f.buttonsByLabel.get("Search")();
   await settled();
   assert.equal(f.requests.length,2);

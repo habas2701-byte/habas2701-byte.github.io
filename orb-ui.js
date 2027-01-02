@@ -111,7 +111,7 @@ const Orbit=(()=>{
   }
   function reset(idle=false){
     if(!more)return;
-    reasoning.reset();
+    reasoning.reset();lastClock=0;
     directTurn=false;resumeDirect=false;
     if(idle&&location.hash==="#iphone-actions")window.history.replaceState(null,"",location.pathname);
     needsTarget=false;watchStep=null;lastWeb=null;
@@ -204,6 +204,9 @@ const Orbit=(()=>{
       ended?.call(node);
       if(!play.isConnected)return;
       play.replaceChildren(icon("sound"));play.classList.remove("is-playing");label(play,"Read aloud");
+      if(!finished&&!speech&&!recorder&&canListen()&&!document.hidden&&play.isConnected){
+        play.classList.add("flow-link");play.textContent="Retry audio";
+      }
       if(follow&&finished&&(continuous||remaining>0&&preferences().follow))followTimer=setTimeout(()=>{
         if(play.isConnected&&!speech&&!recorder&&canListen()&&!input.value&&controls.hidden&&document.activeElement!==input)
           if(!continuous||directTurn&&preferences().direct)talk(true,null,false,continuous);
@@ -378,13 +381,27 @@ const Orbit=(()=>{
   function canListen(){
     return !document.hidden&&workspace.hidden&&home.classList.contains("flow")&&!document.body.classList.contains("idle");
   }
+  function speakPrompt(container,text,follow=false){
+    if(document.hidden||!canListen())return;
+    const play=label(button(container,"",()=>say(text,play,false),"flow-speak","sound"),"Read prompt aloud");
+    try{say(text,play,follow);}catch{toast("Tap the speaker to hear the question.");}
+  }
   function reviewHeard(q,reason){
     panel("flow-open","Check what I heard");
     add(body,"h2","Did I hear you right?");
     add(body,"p",reason||"I’m unsure about a word. Correct the text below or try speaking again.");
     const bar=grid(body,"flow-actions");
     button(bar,"Try again",()=>{input.value="";buttons();talk();},"flow-link");
-    input.value=q.slice(0,800);buttons();
+    // A repeat is a fresh utterance. Never run or publish rejected words.
+    if(directTurn&&preferences().direct&&!reason&&!wording.risky(wording.clean(q))){
+      button(body,"“"+q+"”",()=>{stopForAction();input.value=q.slice(0,800);input.focus();editing();},"flow-heard");
+      input.value="";buttons();
+      const clock=/\b(?:am or pm|a more pm|hundred .{0,8}rpm)\b/.test(q);
+      speakPrompt(bar,clock?humanLines.repeatTime:humanLines.repeatWords,true);
+    }else{
+      input.value=q.slice(0,800);buttons();
+      speakPrompt(bar,humanLines.repeatWords);
+    }
   }
   function heardText(q,text,play,follow=true){
     const transcript=button(body,"“"+q+"”",()=>{
@@ -395,7 +412,18 @@ const Orbit=(()=>{
     try{say(text,play,follow,q);}catch{toast("Tap the speaker to hear my answer.");}
   }
   let needsTarget=false,watchStep=null;
+  let lastClock=0;
   function assisted(q,spoken=false){
+    const clockContext=lastClock>0&&Date.now()-lastClock<90000;
+    lastClock=0;
+    const verified=Foundation329.solve(q,clockContext);
+    if(verified){
+      lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
+      tutor323.reset();reasoning.reset();dialogue.pause();
+      if(verified.subject==="Clock")lastClock=Date.now();
+      talkReply(q,verified,spoken);
+      return true;
+    }
     const request=q.trim().replace(/^(?:hey )?(?:auron|aaron)[, ]+/i,"");
     const shortcut=request.toLowerCase().replace(/[.!?]+$/,"");
     const prediction=reasoning.prediction(request,()=>{
@@ -990,8 +1018,9 @@ const Orbit=(()=>{
       add(body,"h2",term);
       add(body,"p","Only this topic will go to public search providers. Is that what you meant?");
       const bar=grid(body,"flow-actions");
-      button(bar,"Search",()=>webReply(q,true,req,refresh,true),"flow-link");
+      button(bar,"Search",()=>{stopAudio();webReply(q,true,req,refresh,true);},"flow-link");
       button(bar,"Keep listening",()=>talk(false,null,false,true),"flow-link");
+      speakPrompt(bar,humanLines.search);
       return;
     }
     input.value="";input.blur();buttons();panel("flow-open","Searching the web");
@@ -1024,12 +1053,14 @@ const Orbit=(()=>{
       if(!active())return;
       if(old){showWeb(q,spoken,req,old,reason+" Showing your saved copy.");return;}
       status.textContent=reason;
+      if(spoken)speakPrompt(bar,humanLines.failedSearch);
       button(bar,"Retry",()=>webReply(q,spoken,req,true,approved),"flow-link");
     }
     OrbWeb.investigate({...req,extended:true},task.signal).then(result=>{
       if(!active())return;
       if(result.choices.length){
         status.textContent="Which person did you mean?";
+        if(spoken)speakPrompt(bar,"I found several possible matches. Pick the person on screen.");
         for(const row of result.choices)button(choices,row.title,()=>{
           finish({...result,exact:true,term:row.title.slice(0,64),rows:[{...row,provider:"Wikipedia"}]});
         },"flow-link");
@@ -1294,7 +1325,7 @@ const Orbit=(()=>{
     if(r.heading)add(message,"h2",r.heading);
     add(message,"p",r.answer,"flow-reply");
     const bar=grid(body,"flow-actions");
-    const text=(r.heading?r.heading+". ":"")+r.answer;
+    const text=r.speech||(r.heading?r.heading+". ":"")+r.answer;
     const play=label(button(bar,"",()=>say(text,play,false,q),"flow-speak","sound"),"Read aloud");
     if(r.draft){
       const draft=r.draft;
@@ -1332,7 +1363,7 @@ const Orbit=(()=>{
     return wording.stop(clean)||/^(?:(?:turn|switch|shut) off (?:the )?(?:mic|microphone|just talk)|(?:pause|quit|end|start|stop|don't|do not|it's not|not) listening|(?:mute|disable) (?:the )?(?:mic|microphone)|stop recording)$/.test(clean);
   }
   function respondToVoice(words){
-    const {text:q,review,alternate}=wording.transcript(words);
+    const {text:q,review,alternate,original}=wording.transcript(words);
     if(!q){voiceError(Error("I couldn’t make that out. Tap the mic to try again."));return;}
     const clean=wording.clean(q);
     const second=words[0].alternate;
@@ -1344,7 +1375,12 @@ const Orbit=(()=>{
     if(!clean||/^(?:hi|hello|hey|you there|are you there|hey there)$/.test(clean)){
       talkReply(q,{answer:"I’m here. What’s on your mind?"});return;
     }
-    if(assisted(q,true))return;
+    if(assisted(q,true)){
+      // Some skills open a visual editor instead of returning a spoken result.
+      if(!speech&&!branch.hidden&&home.classList.contains("flow-setup")&&!body.querySelector(".flow-speak")&&canListen())
+        speakPrompt(body,"I opened the requested tool. Check the options on screen.");
+      return;
+    }
     if(wording.risky(clean)){
       talkReply(q,{subject:"Review",answer:"I haven’t taken any action. I can check information and prepare a plan here. Changes and outside actions need your review.",pause:true});return;
     }
@@ -1372,7 +1408,7 @@ const Orbit=(()=>{
     const reminder=wording.reminder(clean,nowLocal());
     if(reminder){talkReply(q,reminder);return;}
     const task=wording.task(clean,tasks,previous);
-    if(task){run(task,q,"english");return;}
+    if(task){run(task,original||q,"english");return;}
     if(lastSale){
       const a=Dialogue.adjust(lastSale,wording.saleChange(clean));
       if(a?.sale){run({kind:"sale",sale:a.sale},q,"english",a.answer);return;}
@@ -1399,6 +1435,7 @@ const Orbit=(()=>{
       button(body,"Turn off Just talk",disableDirect,"flow-link");
     }
     button(body,"Voice settings",voiceOptions,"flow-link");buttons();
+    speakPrompt(body,"Voice has paused. Check the microphone message and tap to try again.");
   }
   function handleWake(){
     if(location.hash==="#just-talk"){
@@ -1806,7 +1843,11 @@ const Orbit=(()=>{
         done:words=>{
           if(!valid())return;
           cancel();
-          if(direct&&!words.length){talk(true,null,false,true);return;}
+          if(direct&&!words.length){
+            // Do not speak into a quiet room or save background sounds.
+            toast("I couldn’t make that out. Listening again…");
+            talk(true,null,false,true);return;
+          }
           try{respondToVoice(words);}catch(error){reviewHeard(wording.transcript(words).text,error.message);}
         },
         fail,
