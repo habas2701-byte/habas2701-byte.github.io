@@ -64,8 +64,9 @@ const Unified328=(()=>{
     // is allowed only if no exact proposal fits, never after a review veto.
     return Cognition317.discover(table,context.parents||[],context.history||[],Strategy325,null,context.search);
   }
-  function activate(strategies,cognition){
-    return Cognition327.transfer(Strategy325.extend(Cognition317.symbolic,strategies),cognition);
+  function activate(strategies,cognition,discovery){
+    const first=Cognition327.transfer(Strategy325.extend(Cognition317.symbolic,strategies),cognition);
+    return typeof Discovery331==="undefined"?first:Discovery331.extend(first,discovery);
   }
   function unpack(record){
     if(record.startsWith(math)){

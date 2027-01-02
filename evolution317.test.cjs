@@ -14,9 +14,9 @@ const table=(fn,n=32)=>({fields:["length","offset"],target:"distance",rows:Array
 function store(){
  const m=new Map();return {getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
 }
-test("3.30 retains Cognitive Evolution and the pinned engine",()=>{
+test("3.31 retains Cognitive Evolution and the pinned engine",()=>{
  const source=JSON.parse(fs.readFileSync("release-source.json"));
- assert.equal(source.version,"3.30");assert.equal(source.engine,"3.16");assert.equal(source.release,JSON.parse(fs.readFileSync("dist/release.json")).release);
+ assert.equal(source.version,"3.31");assert.equal(source.engine,"3.16");assert.equal(source.release,JSON.parse(fs.readFileSync("dist/release.json")).release);
 });
 test("Composed programs generalize beyond observed numbers and existing feature vocabulary",()=>{
  const fn=(a,b)=>7+2*Math.sqrt(a*a+b*b),t=table(fn);

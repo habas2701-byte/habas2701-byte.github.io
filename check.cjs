@@ -8,6 +8,7 @@ require('./cognition327.test.cjs');
 require('./unified328.test.cjs');
 require('./foundation329.test.cjs');
 require('./hearing330.test.cjs');
+require('./discovery331.test.cjs');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {createHash,webcrypto}=require('node:crypto');

@@ -25,7 +25,7 @@ const Orbit=(()=>{
     catch{toast("Voice settings will last until you close Auron.");}
   }
   function clearVoice(){
-    cognition.clear();
+    cognition.clear();discovery.clear();
     strategies.clear();
     tutor323.clear();
     transfer322.clear();
@@ -44,7 +44,8 @@ const Orbit=(()=>{
   const learner318=makeAutodidact318(()=>persistent?localStorage:null);
   const strategies=Strategy325.device(()=>persistent?localStorage:null);
   const cognition=Cognition327.device(()=>persistent?localStorage:null);
-  const search328=Unified328.activate(strategies,cognition);
+  const discovery=Discovery331.device(()=>persistent?localStorage:null,Core);
+  const search328=Unified328.activate(strategies,cognition,discovery);
   const transfer322=transferDevice322(()=>persistent?localStorage:null,Date.now,measure322,search328);
   const tutor323=exampleTutor323(()=>persistent?localStorage:null,wording.clean);
   const reasoning=Unified328.create({dialogue,tutor:tutor323,transfer:transfer322,procedures:learner318,
@@ -436,7 +437,22 @@ const Orbit=(()=>{
       needsTarget=false;watchStep=null;
       talkReply(q,{subject:"Saved history",...prediction},spoken);return true;
     }
-    if(/^(?:autonomous cognition|what (?:did you learn|have you learned)(?: on your own)?|show (?:your )?practice|zelf leren)$/.test(shortcut)){
+    const normalized331=wording.clean(request);
+    const report331=/^what (?:did you learn|have you learned)(?: on your own)?$/.test(normalized331);
+    const goal331=/^how many (?:units|items) .*profit at /.test(normalized331);
+    if(report331||goal331){
+      let reply;
+      try{
+        practice327();
+        reply=report331?discovery.report():discovery.target(normalized331);
+      }catch{reply={answer:"I couldn’t verify the local practice record. Check Autonomous cognition."};}
+      if(reply){
+        lastWeb=null;previous=null;conversation={};continuing=false;lastSale=null;lastAnswer="";
+        tutor323.reset();reasoning.reset();dialogue.pause();
+        talkReply(q,{subject:report331?"Independent learning":"Profit target",privateTurn:true,...reply},spoken);return true;
+      }
+    }
+    if(/^(?:autonomous cognition|show (?:your )?practice|zelf leren)$/.test(shortcut)){
       cognitionPanel();return true;
     }
     if(/^(?:unified reasoning|independent learning|learn (?:on your own|from (?:my )?history)|zelfstandig leren)$/.test(shortcut)){
@@ -737,13 +753,14 @@ const Orbit=(()=>{
   }
   function practice327(manual=false){
     if(!persistent||document.hidden||study.status().paused)return false;
+    try{discovery.advance(crypto.getRandomValues(new Uint32Array(1))[0],manual);}catch{if(manual)toast("I couldn’t save equation practice.");}
     return cognition.advance(crypto.getRandomValues(new Uint32Array(1))[0],manual);
   }
   function cognitionPanel(){
     begin("Autonomous cognition");
     const enabled=persistent&&!study.status().paused;
     const reset=()=>{if(confirm("Forget automatic practice and its backup on this device? Saved tables keep their checked methods.")){
-      cognition.clear();start();
+      cognition.clear();discovery.clear();start();
     }};
     let data;
     try{practice327();data=cognition.open();}
@@ -755,6 +772,15 @@ const Orbit=(()=>{
     add(body,"h2",programs.length+" verified "+(programs.length===1?"method":"methods"));
     add(body,"small",!persistent?"Storage is unavailable.":!enabled?"Study paused on this device.":
       "I practice every six hours while visible, using local measurements and simulations. No account or feedback required.");
+    const equations=discovery.open().items;
+    if(equations.length){
+      const summary=add(body,"details","","flow-evidence");
+      add(summary,"summary","Independent experiments · "+equations.length+" verified");
+      for(const m of equations){
+        add(summary,"p",m.name+" = "+m.rule);
+        add(summary,"small",m.used+" probes · "+m.splits+" disagreements tested · 32/32 fresh checks");
+      }
+    }
     if(latest&&Cognition327.list[latest.index]){
       const {name,type}=Cognition327.list[latest.index];
       add(body,"p",name+" · "+type+" · "+(latest.ok?"32/32 fresh checks passed.":latest.reason));
@@ -953,7 +979,7 @@ const Orbit=(()=>{
     button(manage,"Import lessons",()=>pick.click(),"flow-link");
     button(manage,"Clear study",()=>{
       if(confirm("Clear independent study and pause it here? Your Web memory entries stay.")){
-        background.clear();cognition.clear();study.clear();lastWeb=null;lastAnswer="";recent.length=0;studyPanel();
+        background.clear();cognition.clear();discovery.clear();study.clear();lastWeb=null;lastAnswer="";recent.length=0;studyPanel();
       }
     },"flow-link");
     for(const entry of info.lessons){
